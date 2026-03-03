@@ -1,0 +1,520 @@
+---
+title: Text Balance Validation
+description: Check proper pairing of quotes and brackets with positional metadata
+---
+
+## Overview
+
+Baburchi provides robust text balance validation utilities for checking proper pairing of quotes and brackets in text. These functions help identify syntax errors, unclosed brackets, mismatched pairs, and other balance issues commonly found in OCR-processed text.
+
+## Core Functions
+
+### checkBalance
+
+Comprehensive balance checking for both quotes and brackets:
+
+```typescript
+import { checkBalance } from 'baburchi';
+
+const result = checkBalance('Hello "world" and (test)');
+console.log(result.isBalanced); // true
+console.log(result.errors); // []
+
+const problematic = checkBalance('Hello "world and (test');
+console.log(problematic.isBalanced); // false
+console.log(problematic.errors);
+// [
+//   { char: '"', index: 6, reason: 'unmatched', type: 'quote' },
+//   { char: '(', index: 17, reason: 'unclosed', type: 'bracket' }
+// ]
+```
+
+#### Return Type
+
+```typescript
+interface BalanceResult {
+  isBalanced: boolean;
+  errors: BalanceError[];
+}
+
+interface BalanceError {
+  char: string;
+  index: number;
+  reason: 'mismatched' | 'unclosed' | 'unmatched';
+  type: 'bracket' | 'quote';
+}
+```
+
+### getUnbalancedErrors
+
+Advanced error detection for multi-line text with absolute positioning:
+
+```typescript
+import { getUnbalancedErrors } from 'baburchi';
+
+const multiLineText = `First line with "unmatched quote
+Second line with (unclosed bracket
+Third line is balanced "properly"`;
+
+const errors = getUnbalancedErrors(multiLineText);
+console.log(errors);
+// [
+//   { absoluteIndex: 16, char: '"', reason: 'unmatched', type: 'quote' },
+//   { absoluteIndex: 51, char: '(', reason: 'unclosed', type: 'bracket' }
+// ]
+```
+
+<Note>
+  `getUnbalancedErrors` only checks lines longer than 10 characters to avoid false positives on short fragments.
+</Note>
+
+#### Return Type
+
+```typescript
+interface CharacterError {
+  absoluteIndex: number;
+  char: string;
+  reason: 'mismatched' | 'unclosed' | 'unmatched';
+  type: 'bracket' | 'quote';
+}
+```
+
+## Supported Characters
+
+### Brackets
+
+Four bracket types are supported:
+
+<CardGroup cols={2}>
+  <Card title="Parentheses" icon="parentheses">
+    `( )`
+  </Card>
+  <Card title="Square Brackets" icon="brackets-square">
+    `[ ]`
+  </Card>
+  <Card title="Curly Brackets" icon="brackets-curly">
+    `{ }`
+  </Card>
+  <Card title="Angle Brackets" icon="angles">
+    `« »`
+  </Card>
+</CardGroup>
+
+```typescript
+import { BRACKETS, OPEN_BRACKETS, CLOSE_BRACKETS } from 'baburchi';
+
+// Access bracket mappings
+console.log(BRACKETS); // { '«': '»', '(': ')', '[': ']', '{': '}' }
+
+// Check if character is an opening bracket
+console.log(OPEN_BRACKETS.has('(')); // true
+
+// Check if character is a closing bracket
+console.log(CLOSE_BRACKETS.has(')')); // true
+```
+
+### Quotes
+
+Double quotes are supported: `"`
+
+## Error Types
+
+The balance checker identifies three types of errors:
+
+<Tabs>
+  <Tab title="Unmatched">
+    Opening or closing character without a corresponding pair.
+
+    ```typescript
+    import { checkBalance } from 'baburchi';
+
+    const result = checkBalance('Hello "world');
+    console.log(result.errors);
+    // [{ char: '"', index: 6, reason: 'unmatched', type: 'quote' }]
+
+    const result2 = checkBalance('Hello world"');
+    console.log(result2.errors);
+    // [{ char: '"', index: 11, reason: 'unmatched', type: 'quote' }]
+    ```
+  </Tab>
+
+  <Tab title="Unclosed">
+    Opening character that was never closed.
+
+    ```typescript
+    import { checkBalance } from 'baburchi';
+
+    const result = checkBalance('Hello (world');
+    console.log(result.errors);
+    // [{ char: '(', index: 6, reason: 'unclosed', type: 'bracket' }]
+
+    const result2 = checkBalance('Text [with {nested');
+    console.log(result2.errors);
+    // [
+    //   { char: '[', index: 5, reason: 'unclosed', type: 'bracket' },
+    //   { char: '{', index: 11, reason: 'unclosed', type: 'bracket' }
+    // ]
+    ```
+  </Tab>
+
+  <Tab title="Mismatched">
+    Wrong closing character for an opening character.
+
+    ```typescript
+    import { checkBalance } from 'baburchi';
+
+    const result = checkBalance('Hello (world]');
+    console.log(result.errors);
+    // [
+    //   { char: '(', index: 6, reason: 'mismatched', type: 'bracket' },
+    //   { char: ']', index: 12, reason: 'mismatched', type: 'bracket' }
+    // ]
+
+    const result2 = checkBalance('Text {like this)');
+    console.log(result2.errors);
+    // [
+    //   { char: '{', index: 5, reason: 'mismatched', type: 'bracket' },
+    //   { char: ')', index: 15, reason: 'mismatched', type: 'bracket' }
+    // ]
+    ```
+  </Tab>
+</Tabs>
+
+## Usage Examples
+
+<AccordionGroup>
+  <Accordion title="Text Editor Integration">
+    Highlight errors in a text editor using absolute positions:
+
+    ```typescript
+    import { getUnbalancedErrors } from 'baburchi';
+
+    function highlightBalanceErrors(editor: TextEditor) {
+      const content = editor.getValue();
+      const errors = getUnbalancedErrors(content);
+
+      // Clear previous highlights
+      editor.clearMarkers();
+
+      // Highlight each error
+      errors.forEach(error => {
+        const position = editor.positionFromIndex(error.absoluteIndex);
+        
+        editor.markText(
+          position,
+          { line: position.line, ch: position.ch + 1 },
+          {
+            className: `balance-error ${error.reason}`,
+            title: `${error.type} ${error.reason}: "${error.char}"`
+          }
+        );
+      });
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="OCR Post-Processing">
+    Identify and flag potential OCR errors:
+
+    ```typescript
+    import { checkBalance } from 'baburchi';
+
+    function validateOCRLine(line: string): {
+      valid: boolean;
+      issues: string[];
+    } {
+      const { isBalanced, errors } = checkBalance(line);
+      
+      if (isBalanced) {
+        return { valid: true, issues: [] };
+      }
+
+      const issues = errors.map(error => 
+        `${error.type} ${error.reason}: "${error.char}" at position ${error.index}`
+      );
+
+      return { valid: false, issues };
+    }
+
+    const ocrText = 'النص العربي (مع قوس غير مغلق';
+    const validation = validateOCRLine(ocrText);
+    
+    if (!validation.valid) {
+      console.log('OCR errors requiring review:');
+      validation.issues.forEach(issue => console.log(`  - ${issue}`));
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Document Validation">
+    Validate document structure before processing:
+
+    ```typescript
+    import { getUnbalancedErrors } from 'baburchi';
+
+    interface ValidationReport {
+      isValid: boolean;
+      totalLines: number;
+      checkedLines: number;
+      errorCount: number;
+      errors: Array<{
+        line: number;
+        char: string;
+        reason: string;
+      }>;
+    }
+
+    function validateDocument(document: string): ValidationReport {
+      const lines = document.split('\n');
+      const errors = getUnbalancedErrors(document);
+      
+      // Map absolute positions back to line numbers
+      let currentPos = 0;
+      const lineMap: number[] = [];
+      
+      lines.forEach((line, idx) => {
+        for (let i = 0; i <= line.length; i++) {
+          lineMap[currentPos + i] = idx;
+        }
+        currentPos += line.length + 1; // +1 for newline
+      });
+
+      const errorDetails = errors.map(error => ({
+        line: lineMap[error.absoluteIndex] + 1,
+        char: error.char,
+        reason: `${error.type} ${error.reason}`
+      }));
+
+      return {
+        isValid: errors.length === 0,
+        totalLines: lines.length,
+        checkedLines: lines.filter(l => l.length > 10).length,
+        errorCount: errors.length,
+        errors: errorDetails
+      };
+    }
+
+    const doc = `Line 1: Valid "text"
+Line 2: Unmatched (
+Line 3: Also valid [content]`;
+
+    const report = validateDocument(doc);
+    console.log(`Document valid: ${report.isValid}`);
+    console.log(`Errors found: ${report.errorCount}`);
+    report.errors.forEach(err => {
+      console.log(`  Line ${err.line}: ${err.reason} - "${err.char}"`);
+    });
+    ```
+  </Accordion>
+
+  <Accordion title="Syntax Validation">
+    Check code or structured text for proper nesting:
+
+    ```typescript
+    import { checkBalance } from 'baburchi';
+
+    function validateJSON(text: string): boolean {
+      const { isBalanced, errors } = checkBalance(text);
+      
+      if (!isBalanced) {
+        console.error('JSON structure errors:');
+        errors.forEach(error => {
+          if (error.type === 'bracket') {
+            console.error(
+              `  ${error.reason} ${error.char} at position ${error.index}`
+            );
+          }
+        });
+        return false;
+      }
+      
+      return true;
+    }
+
+    const json = '{"name": "value", "array": [1, 2, 3}';
+    validateJSON(json); // Reports unclosed array bracket
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Convenience Functions
+
+Simpler boolean-only checks:
+
+```typescript
+import { 
+  areQuotesBalanced, 
+  areBracketsBalanced, 
+  isBalanced 
+} from 'baburchi';
+
+// Check only quotes
+areQuotesBalanced('Hello "world"'); // true
+areQuotesBalanced('Hello "world'); // false
+
+// Check only brackets
+areBracketsBalanced('(hello [world])'); // true
+areBracketsBalanced('(hello [world'); // false
+
+// Check both
+isBalanced('Hello "world" and (test)'); // true
+isBalanced('Hello "world and (test'); // false
+```
+
+## How It Works
+
+<Steps>
+  <Step title="Quote Checking">
+    Counts all double quote characters. Balanced if count is even.
+    If odd, the last quote is marked as unmatched.
+  </Step>
+  
+  <Step title="Bracket Checking">
+    Uses stack-based algorithm:
+    1. Push opening brackets onto stack
+    2. Pop and verify matching closing brackets
+    3. Report mismatches or unclosed brackets
+  </Step>
+  
+  <Step title="Error Aggregation">
+    Combines quote and bracket errors, sorted by position.
+  </Step>
+  
+  <Step title="Multi-line Processing">
+    For `getUnbalancedErrors`:
+    - Split text into lines
+    - Track absolute character positions
+    - Check lines longer than 10 characters
+    - Return errors with absolute indices
+  </Step>
+</Steps>
+
+## Performance Characteristics
+
+<CardGroup cols={2}>
+  <Card title="Time Complexity" icon="clock">
+    O(n) - single pass through text
+  </Card>
+  <Card title="Space Complexity" icon="memory">
+    O(d) - depth of nesting
+  </Card>
+  <Card title="Error Storage" icon="database">
+    O(e) - number of errors found
+  </Card>
+  <Card title="Multi-line Overhead" icon="gauge">
+    O(n) - additional pass for absolute positions
+  </Card>
+</CardGroup>
+
+## Limitations
+
+<Warning>
+  The checker does not understand:
+  - Escaped quotes: `\"` is treated as a regular quote
+  - String literals or quote contexts
+  - Comments or other syntax that might contain unbalanced characters
+</Warning>
+
+<Note>
+  For `getUnbalancedErrors`, only lines longer than 10 characters are checked. This prevents false positives on short fragments common in OCR output.
+</Note>
+
+## Integration Patterns
+
+<Tabs>
+  <Tab title="Real-time Validation">
+    ```typescript
+    import { checkBalance } from 'baburchi';
+
+    let debounceTimer: NodeJS.Timeout;
+
+    function onTextChange(text: string) {
+      clearTimeout(debounceTimer);
+      
+      debounceTimer = setTimeout(() => {
+        const { isBalanced, errors } = checkBalance(text);
+        
+        if (!isBalanced) {
+          showValidationErrors(errors);
+        } else {
+          clearValidationErrors();
+        }
+      }, 300);
+    }
+    ```
+  </Tab>
+
+  <Tab title="Batch Validation">
+    ```typescript
+    import { checkBalance } from 'baburchi';
+
+    function validateDocuments(docs: string[]): Map<number, BalanceError[]> {
+      const issues = new Map<number, BalanceError[]>();
+      
+      docs.forEach((doc, index) => {
+        const { errors } = checkBalance(doc);
+        if (errors.length > 0) {
+          issues.set(index, errors);
+        }
+      });
+      
+      return issues;
+    }
+    ```
+  </Tab>
+
+  <Tab title="Diagnostic Tool">
+    ```typescript
+    import { getUnbalancedErrors } from 'baburchi';
+
+    function diagnoseSyntax(text: string): void {
+      const errors = getUnbalancedErrors(text);
+      
+      if (errors.length === 0) {
+        console.log('✓ All quotes and brackets are balanced');
+        return;
+      }
+      
+      console.log(`✗ Found ${errors.length} balance error(s):\n`);
+      
+      errors.forEach((error, idx) => {
+        const context = getContext(text, error.absoluteIndex, 20);
+        console.log(`${idx + 1}. ${error.type} ${error.reason}:`);
+        console.log(`   Position: ${error.absoluteIndex}`);
+        console.log(`   Character: "${error.char}"`);
+        console.log(`   Context: ...${context}...\n`);
+      });
+    }
+
+    function getContext(text: string, index: number, radius: number): string {
+      const start = Math.max(0, index - radius);
+      const end = Math.min(text.length, index + radius + 1);
+      return text.slice(start, end);
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## TypeScript Support
+
+Full type definitions for all balance checking functions:
+
+```typescript
+import type { 
+  BalanceError, 
+  BalanceResult, 
+  CharacterError 
+} from 'baburchi';
+
+const error: BalanceError = {
+  char: '(',
+  index: 10,
+  reason: 'unclosed',
+  type: 'bracket'
+};
+
+const result: BalanceResult = {
+  isBalanced: false,
+  errors: [error]
+};
+```

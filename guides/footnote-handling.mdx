@@ -1,0 +1,546 @@
+---
+title: 'Footnote Handling'
+description: 'Detect, validate, and correct footnote references in Arabic OCR text with intelligent pattern matching'
+---
+
+## Overview
+
+Baburchi provides specialized functions for handling footnote references in Arabic text. OCR engines frequently misrecognize Arabic-Indic numerals in footnotes, producing empty parentheses `()` or confused characters like `O`, `1`, `V`, and `9`. The footnote handling system automatically detects and corrects these errors.
+
+## Quick Start
+
+```typescript
+import { hasInvalidFootnotes, correctReferences } from 'baburchi';
+
+// Detect invalid footnotes
+const hasErrors = hasInvalidFootnotes('Text with () reference');
+console.log(hasErrors); // true
+
+const isValid = hasInvalidFootnotes('Text with (١) reference');
+console.log(isValid); // false
+
+// Correct footnote references
+const lines = [
+    { text: 'Main text with ()', isFootnote: false },
+    { text: '() This is a footnote', isFootnote: true }
+];
+
+const corrected = correctReferences(lines);
+// Empty () references are filled with proper Arabic numerals
+```
+
+## Detecting Invalid Footnotes
+
+### Invalid Patterns
+
+The `hasInvalidFootnotes` function detects several problematic patterns:
+
+<CodeGroup>
+```typescript Empty Parentheses
+import { hasInvalidFootnotes } from 'baburchi';
+
+const invalid = hasInvalidFootnotes('Text with () reference');
+console.log(invalid); // true
+```
+
+```typescript OCR-Confused Characters
+import { hasInvalidFootnotes } from 'baburchi';
+
+// OCR mistook ٥ for 'O'
+const ocrError = hasInvalidFootnotes('Text with (O) reference');
+console.log(ocrError); // true
+
+// OCR mistook ١ for '1'
+const digitError = hasInvalidFootnotes('Text with (1) reference');
+console.log(digitError); // true
+```
+
+```typescript Valid References
+import { hasInvalidFootnotes } from 'baburchi';
+
+const valid = hasInvalidFootnotes('Text with (١) reference');
+console.log(valid); // false
+```
+</CodeGroup>
+
+<Note>
+Common OCR confusions:
+- `O` or `o` → `٥` (Arabic-Indic digit 5)
+- `1` → `١` (Arabic-Indic digit 1)
+- `V` or `v` → `٧` (Arabic-Indic digit 7)
+- `9` → `٩` (Arabic-Indic digit 9)
+- `.` → `٠` (Arabic-Indic digit 0)
+</Note>
+
+## Correcting Footnote References
+
+### Basic Correction
+
+The `correctReferences` function performs comprehensive footnote correction:
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const textLines = [
+    { text: 'Main content with ()', isFootnote: false },
+    { text: '() Footnote text here', isFootnote: true }
+];
+
+const corrected = correctReferences(textLines);
+// Empty () are filled with sequential Arabic numerals: (١), (٢), etc.
+```
+
+<Steps>
+
+<Step title="OCR Character Conversion">
+Converts confused characters to proper Arabic-Indic numerals:
+- `(O)` → `(٥)`
+- `(1)` → `(١)`
+- `(.1OV)` → `(٠١٥٧)`
+</Step>
+
+<Step title="Reference Matching">
+Matches body text references with footnote references to ensure consistency.
+</Step>
+
+<Step title="Empty Reference Filling">
+Fills `()` with appropriate numbers based on context and existing references.
+</Step>
+
+<Step title="Sequential Numbering">
+Generates new sequential numbers when needed to maintain proper footnote order.
+</Step>
+
+</Steps>
+
+### OCR Character Conversion
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const lines = [
+    { text: 'Main text with (O) reference', isFootnote: false },
+    { text: '(1) Footnote text', isFootnote: true }
+];
+
+const corrected = correctReferences(lines);
+// (O) → (٥), (1) → (١)
+// Result:
+// [
+//   { text: 'Main text with (٥) reference', isFootnote: false },
+//   { text: '(١) Footnote text', isFootnote: true }
+// ]
+```
+
+### Two-Way Reference Pairing
+
+The algorithm performs bidirectional matching:
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const lines = [
+    { text: 'Body with (١) and ()', isFootnote: false },
+    { text: '() First footnote', isFootnote: true },
+    { text: '(٢) Second footnote', isFootnote: true }
+];
+
+const corrected = correctReferences(lines);
+// The empty () in body text gets (٢) from footnotes
+// The empty () in footnotes gets (١) from body
+```
+
+<Tip>
+The algorithm maintains separate queues for unmatched body references and footnote references, pairing them intelligently to minimize disruption.
+</Tip>
+
+## Understanding the Correction Process
+
+### Phase 1: OCR Sanitization
+
+First pass corrects OCR-confused characters inside reference markers:
+
+```typescript
+// Before sanitization
+'Text with (O) and (.1)'
+
+// After sanitization  
+'Text with (٥) and (٠١)'
+```
+
+### Phase 2: Reference Extraction
+
+Extracts and categorizes all references:
+
+```typescript
+const references = {
+    bodyReferences: ['(١)', '(٥)'],           // From body text
+    footnoteReferences: ['(٠١)', '(٢)'],      // From footnote text
+    ocrConfusedInBody: ['(O)'],                // Tracking only
+    ocrConfusedInFootnotes: ['(.1)']           // Tracking only
+};
+```
+
+### Phase 3: Pairing Queues
+
+Creates queues for unmatched references:
+
+```typescript
+const bodyRefsForFootnotes = ['(٥)'];    // Available for footnotes
+const footnoteRefsForBody = ['(٠١)'];    // Available for body
+```
+
+### Phase 4: Empty Reference Filling
+
+Replaces `()` with references from queues or generates new ones:
+
+```typescript
+// Body text with ()
+() → bodyRefsForFootnotes.shift() || generateNew()
+
+// Footnote text with ()
+() → footnoteRefsForBody.shift() || generateNew()
+```
+
+<Note>
+New references are generated sequentially starting from the highest existing reference number + 1.
+</Note>
+
+## Number Conversion
+
+### Arabic-Indic Numerals
+
+Baburchi uses `Intl.NumberFormat` for proper Arabic numeral formatting:
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+// Internal conversion
+numberToArabic(123) // '١٢٣'
+numberToArabic(5)   // '٥'
+```
+
+**Supported Arabic-Indic Digits:**
+- `٠` (0)
+- `١` (1)
+- `٢` (2)
+- `٣` (3)
+- `٤` (4)
+- `٥` (5)
+- `٦` (6)
+- `٧` (7)
+- `٨` (8)
+- `٩` (9)
+
+### OCR Mapping
+
+Complete OCR character to Arabic-Indic mapping:
+
+| OCR Character | Arabic-Indic | Notes |
+|--------------|--------------|-------|
+| `1` | `١` | Digit 1 |
+| `9` | `٩` | Digit 9 |
+| `.` | `٠` | Dot → Zero |
+| `O`, `o` | `٥` | Letter O → Five |
+| `V`, `v` | `٧` | Letter V → Seven |
+
+```typescript
+// Examples
+'(1)' → '(١)'
+'(.19)' → '(٠١٩)'
+'(OV)' → '(٥٧)'
+```
+
+## Advanced Scenarios
+
+### Mixed Valid and Invalid References
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const lines = [
+    { text: 'Text with (١) valid', isFootnote: false },
+    { text: 'Text with () empty', isFootnote: false },
+    { text: 'Text with (O) confused', isFootnote: false },
+    { text: '(١) Valid footnote', isFootnote: true },
+    { text: '(٢) Valid footnote', isFootnote: true },
+    { text: '(٣) Valid footnote', isFootnote: true }
+];
+
+const corrected = correctReferences(lines);
+// () is filled with (٢)
+// (O) is corrected to (٥) then matched or filled
+```
+
+### No Matching Needed
+
+When references are already correct, the function returns early:
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const lines = [
+    { text: 'Text with (١)', isFootnote: false },
+    { text: '(١) Footnote', isFootnote: true }
+];
+
+const result = correctReferences(lines);
+// No changes needed, returns original array
+```
+
+<Tip>
+The function performs early exit optimization when no invalid patterns are detected and body/footnote reference sets match perfectly.
+</Tip>
+
+### Generating New References
+
+When no matching references exist:
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const lines = [
+    { text: 'Text with ()', isFootnote: false },
+    { text: '() Footnote', isFootnote: true }
+];
+
+const corrected = correctReferences(lines);
+// Generates (١) for both body and footnote
+```
+
+## Pattern Recognition
+
+### Arabic Reference Pattern
+
+Matches valid Arabic-Indic numeral references:
+
+```typescript
+// Matches:
+'(١)'
+'(١٢٣)'
+'(٥)'
+
+// Does not match:
+'()'
+'(1)'
+'(O)'
+```
+
+### OCR-Confused Pattern
+
+Matches references with OCR errors:
+
+```typescript
+// Matches:
+'(1)'
+'(O)'
+'(.19)'
+'(OV)'
+
+// Does not match:
+'(١)'
+'()'
+```
+
+### Footnote Reference Pattern
+
+Matches references at the start of footnote lines:
+
+```typescript
+// Matches:
+'(١) Footnote text'
+'(٢) Another footnote'
+
+// Does not match:
+'Text (١) in middle'
+```
+
+<Note>
+Footnote patterns include optional spacing: `(١)` or `( ١ )` both match.
+</Note>
+
+## Validation Logic
+
+### When Correction is Needed
+
+The `needsCorrection` function checks three conditions:
+
+<Steps>
+
+<Step title="Invalid patterns present">
+Any text contains `()` or OCR-confused characters.
+</Step>
+
+<Step title="Mismatched counts">
+Body text and footnotes have different numbers of references.
+</Step>
+
+<Step title="Mismatched sets">
+Body and footnote reference sets contain different values.
+</Step>
+
+</Steps>
+
+```typescript
+// Needs correction: Empty reference
+hasInvalidFootnotes(text) === true
+
+// Needs correction: Count mismatch
+bodyReferences.length !== footnoteReferences.length
+
+// Needs correction: Set mismatch
+bodySet = ['(١)', '(٢)']
+footnoteSet = ['(١)', '(٣)']  // Different values
+```
+
+## Practical Workflows
+
+### OCR Pipeline Integration
+
+```typescript
+import { correctReferences, hasInvalidFootnotes } from 'baburchi';
+
+const processOCRPages = (pages: Array<{ text: string; isFootnote: boolean }>) => {
+    // Check if correction is needed
+    const needsWork = pages.some(page => hasInvalidFootnotes(page.text));
+    
+    if (!needsWork) {
+        return pages; // No changes needed
+    }
+    
+    // Apply corrections
+    return correctReferences(pages);
+};
+```
+
+### Document Quality Check
+
+```typescript
+import { hasInvalidFootnotes } from 'baburchi';
+
+const assessFootnoteQuality = (document: string[]) => {
+    const stats = {
+        totalLines: document.length,
+        invalidFootnotes: 0,
+        problematicLines: [] as number[]
+    };
+    
+    document.forEach((line, index) => {
+        if (hasInvalidFootnotes(line)) {
+            stats.invalidFootnotes++;
+            stats.problematicLines.push(index);
+        }
+    });
+    
+    return stats;
+};
+```
+
+### Batch Correction
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const correctMultipleDocuments = (
+    documents: Array<Array<{ text: string; isFootnote: boolean }>>
+) => {
+    return documents.map(doc => correctReferences(doc));
+};
+```
+
+## Preserving Custom Properties
+
+The `correctReferences` function preserves all properties in your objects:
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+type CustomLine = {
+    text: string;
+    isFootnote: boolean;
+    pageNumber?: number;
+    timestamp?: string;
+};
+
+const lines: CustomLine[] = [
+    { text: 'Text ()', isFootnote: false, pageNumber: 1 },
+    { text: '() Note', isFootnote: true, timestamp: '2024-01-01' }
+];
+
+const corrected = correctReferences(lines);
+// pageNumber and timestamp are preserved
+```
+
+<Tip>
+The function uses TypeScript generics to preserve your custom type information while only requiring `text` and optional `isFootnote` properties.
+</Tip>
+
+## Error Handling
+
+### Empty Input
+
+```typescript
+import { correctReferences } from 'baburchi';
+
+const result = correctReferences([]);
+// Returns: []
+```
+
+### Missing isFootnote Flag
+
+When `isFootnote` is not specified, lines are treated as body text:
+
+```typescript
+const lines = [
+    { text: 'Text with ()' }  // Treated as body text
+];
+
+const corrected = correctReferences(lines);
+```
+
+### All Empty References
+
+```typescript
+const lines = [
+    { text: 'Text ()', isFootnote: false },
+    { text: 'Text ()', isFootnote: false },
+    { text: '() Note', isFootnote: true },
+    { text: '() Note', isFootnote: true }
+];
+
+const corrected = correctReferences(lines);
+// Generates sequential numbers: (١), (٢)
+```
+
+## Performance Considerations
+
+<Steps>
+
+<Step title="Early exit optimization">
+The function returns immediately if no correction is needed, avoiding unnecessary processing.
+</Step>
+
+<Step title="Two-pass approach">
+First pass sanitizes OCR errors, second pass fills empty references. This minimizes redundant work.
+</Step>
+
+<Step title="Set-based matching">
+Uses JavaScript Sets for O(1) lookups when checking reference matches.
+</Step>
+
+<Step title="Minimal allocations">
+Reuses arrays and objects where possible to reduce memory pressure.
+</Step>
+
+</Steps>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="OCR Post-Processing" icon="wand-magic-sparkles" href="/guides/ocr-post-processing">
+    Learn about typo correction and text alignment
+  </Card>
+  <Card title="Noise Detection" icon="filter" href="/api/is-arabic-text-noise">
+    Filter out OCR artifacts and formatting noise
+  </Card>
+</CardGroup>

@@ -1,0 +1,146 @@
+---
+title: "findMatches"
+description: "Find the single best match per excerpt using exact and fuzzy matching"
+---
+
+## Overview
+
+The `findMatches` function combines exact matching with fuzzy matching for comprehensive text search. It returns the single best match per excerpt from an array of page texts.
+
+## Function Signature
+
+```typescript
+function findMatches(
+  pages: string[],
+  excerpts: string[],
+  policy?: MatchPolicy
+): number[]
+```
+
+## Parameters
+
+<ParamField path="pages" type="string[]" required>
+  Array of page texts to search within. Each element represents the full text content of a single page.
+</ParamField>
+
+<ParamField path="excerpts" type="string[]" required>
+  Array of text excerpts to find matches for. Each excerpt will be matched against all pages to find the best match.
+</ParamField>
+
+<ParamField path="policy" type="MatchPolicy" default="{}">
+  Optional matching policy configuration that controls matching behavior.
+
+  <Expandable title="MatchPolicy properties">
+    <ParamField path="enableFuzzy" type="boolean" default="true">
+      Try approximate matches for excerpts that don't have exact matches.
+    </ParamField>
+
+    <ParamField path="maxEditAbs" type="number" default="3">
+      Maximum absolute edit distance accepted in fuzzy matching.
+    </ParamField>
+
+    <ParamField path="maxEditRel" type="number" default="0.1">
+      Maximum relative edit distance as a fraction of excerpt length (default 10%).
+    </ParamField>
+
+    <ParamField path="q" type="number" default="4">
+      Q-gram length for candidate generation in fuzzy matching.
+    </ParamField>
+
+    <ParamField path="gramsPerExcerpt" type="number" default="5">
+      Maximum rare grams to seed candidates per excerpt.
+    </ParamField>
+
+    <ParamField path="maxCandidatesPerExcerpt" type="number" default="40">
+      Maximum candidate windows verified per excerpt.
+    </ParamField>
+
+    <ParamField path="seamLen" type="number" default="512">
+      Seam length for cross-page boundary matching windows.
+    </ParamField>
+
+    <ParamField path="log" type="(message?: any, ...optionalParams: any[]) => void">
+      Optional logging function for debugging.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Return Value
+
+<ResponseField name="result" type="number[]">
+  Array of page indices, one per excerpt. Each value is:
+  - The page index (0-based) where the excerpt was found
+  - `-1` if no match was found for that excerpt
+  
+  The array length equals the excerpts array length, maintaining order correspondence.
+</ResponseField>
+
+## How It Works
+
+1. **Text Normalization**: Pages and excerpts are normalized using aggressive Arabic sanitization to improve matching accuracy
+2. **Deduplication**: Identical excerpts are deduplicated to avoid redundant processing
+3. **Exact Matching**: Uses Aho-Corasick algorithm for fast multi-pattern exact matching
+4. **Fuzzy Matching**: For excerpts without exact matches, uses Q-gram indexing and bounded Levenshtein distance
+5. **Cross-Page Matching**: Creates "seams" at page boundaries to find matches that span multiple pages
+
+## Example
+
+```typescript
+import { findMatches } from 'baburchi';
+
+const pages = ['Hello world', 'Goodbye world'];
+const excerpts = ['Hello', 'Good bye']; // Note the typo in second excerpt
+
+const matches = findMatches(pages, excerpts, { enableFuzzy: true });
+console.log(matches);
+// Returns [0, 1] - exact match on page 0, fuzzy match on page 1
+```
+
+## Example with Custom Policy
+
+```typescript
+import { findMatches } from 'baburchi';
+
+const pages = [
+  'The quick brown fox jumps over the lazy dog',
+  'A journey of a thousand miles begins with a single step',
+  'To be or not to be, that is the question'
+];
+
+const excerpts = [
+  'quick brown fox',
+  'journy of thousand', // typo: missing 'e' and 'a'
+  'not found'
+];
+
+const matches = findMatches(pages, excerpts, {
+  enableFuzzy: true,
+  maxEditAbs: 5,      // Allow up to 5 character differences
+  maxEditRel: 0.15,   // Allow up to 15% of excerpt length as differences
+  log: console.log    // Enable debug logging
+});
+
+console.log(matches);
+// Returns [0, 1, -1]
+// - excerpt[0]: exact match on page 0
+// - excerpt[1]: fuzzy match on page 1 (within edit distance)
+// - excerpt[2]: no match found (-1)
+```
+
+## Performance Considerations
+
+- **Exact matching** is extremely fast, using the Aho-Corasick automaton for O(n + m) time complexity
+- **Fuzzy matching** uses Q-gram indexing to reduce the search space before applying edit distance calculations
+- **Deduplication** reduces processing when multiple excerpts are identical
+- **Early termination** stops fuzzy search when an exact match (distance = 0) is found
+
+## Use Cases
+
+- **Document search**: Finding excerpts within book pages or document sections
+- **OCR correction**: Matching OCR output against known text with tolerance for errors
+- **Citation location**: Finding the page number for quotes or references
+- **Text alignment**: Aligning parallel texts with slight variations
+
+## Related Functions
+
+- [`findMatchesAll`](/api/find-matches-all) - Returns all matches per excerpt, ranked by quality

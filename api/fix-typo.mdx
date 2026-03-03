@@ -1,0 +1,95 @@
+---
+title: fixTypo
+description: Convenience wrapper for fixing OCR typos with partial configuration options
+---
+
+## Overview
+
+The `fixTypo` function is a convenience wrapper around `processTextAlignment` that accepts partial options for correcting typographical errors in OCR text. It uses sequence alignment algorithms to compare original and corrected text, selecting the best tokens to produce accurate output.
+
+## Function Signature
+
+```typescript
+export const fixTypo = (
+    original: string,
+    correction: string,
+    {
+        highSimilarityThreshold = 0.8,
+        similarityThreshold = 0.6,
+        typoSymbols,
+    }: Partial<FixTypoOptions> & Pick<FixTypoOptions, 'typoSymbols'>,
+) => string
+```
+
+## Parameters
+
+<ParamField path="original" type="string" required>
+  The source text that may contain typographical errors from OCR processing.
+</ParamField>
+
+<ParamField path="correction" type="string" required>
+  The reference text used to correct the original text. This is typically from an alternative OCR source or a verified version.
+</ParamField>
+
+<ParamField path="options" type="Partial<FixTypoOptions> & Pick<FixTypoOptions, 'typoSymbols'>" required>
+  Configuration options for typo correction. The `typoSymbols` field is required, while other fields are optional.
+  
+  <ParamField path="typoSymbols" type="string[]" required>
+    Array of special symbols that should be preserved during typo correction. These symbols (like honorifics or religious markers) take precedence in token selection.
+    
+    **Example:** `['ﷺ', '﷽', 'ﷻ']` // Common Arabic religious symbols
+  </ParamField>
+  
+  <ParamField path="similarityThreshold" type="number" default="0.6">
+    Similarity threshold (0.0 to 1.0) for determining if two tokens should be aligned. Higher values require closer matches, lower values are more permissive. Used in the Needleman-Wunsch alignment algorithm for token matching.
+    
+    **Example:** `0.8` // Requires 80% similarity for token alignment
+  </ParamField>
+  
+  <ParamField path="highSimilarityThreshold" type="number" default="0.8">
+    High similarity threshold (0.0 to 1.0) for detecting and removing duplicate tokens. Used in post-processing to eliminate redundant tokens that are nearly identical. Should typically be higher than `similarityThreshold` to catch only very similar duplicates.
+    
+    **Example:** `0.95` // Removes tokens that are 95% or more similar
+  </ParamField>
+</ParamField>
+
+## Return Value
+
+<ResponseField name="result" type="string">
+  The corrected text generated from the alignment process, with typos fixed by comparing the original and correction texts.
+</ResponseField>
+
+## Example Usage
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+// Fix typos in Arabic OCR text
+const original = 'السلام علیکم ورحمۃ اللہ';
+const correction = 'السلام عليكم ورحمة الله';
+
+const corrected = fixTypo(original, correction, {
+  typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+  similarityThreshold: 0.7,
+  highSimilarityThreshold: 0.9
+});
+
+console.log(corrected);
+// Output: corrected text with best tokens selected from both sources
+```
+
+## How It Works
+
+1. **Tokenization**: Both original and correction texts are tokenized into words and special symbols
+2. **Alignment**: Uses the Needleman-Wunsch sequence alignment algorithm to align tokens from both sources
+3. **Token Selection**: For each aligned pair, selects the best token using:
+   - Normalization comparison
+   - Footnote handling
+   - Special symbol preservation (typoSymbols)
+   - Similarity scores
+4. **Post-processing**: Removes duplicate tokens and fuses footnotes
+5. **Reconstruction**: Joins the final tokens back into corrected text
+
+## Related Functions
+
+- `processTextAlignment` - The underlying function that performs the actual alignment and correction logic

@@ -1,0 +1,263 @@
+---
+title: Introduction to Baburchi
+description: A lightweight TypeScript library for intelligent OCR text post-processing, specializing in Arabic text with advanced typo correction using sequence alignment algorithms
+---
+
+<img
+  className="block dark:hidden"
+  src="https://raw.githubusercontent.com/ragaeeb/baburchi/main/icon.png"
+  alt="Baburchi Logo"
+  width="120"
+  height="120"
+/>
+<img
+  className="hidden dark:block"
+  src="https://raw.githubusercontent.com/ragaeeb/baburchi/main/icon.png"
+  alt="Baburchi Logo"
+  width="120"
+  height="120"
+/>
+
+# Welcome to Baburchi
+
+Baburchi is a **lightweight TypeScript library** designed for intelligent OCR text post-processing, with specialized support for Arabic text. It uses advanced sequence alignment algorithms and comprehensive noise detection to transform messy OCR output into clean, accurate text.
+
+<Note>
+  **Try it live!** Explore the interactive demo at [baburchi.surge.sh](https://baburchi.surge.sh) to browse each exported helper, try Arabic-aware examples, and see formatting results in real time.
+</Note>
+
+## Why Baburchi?
+
+OCR (Optical Character Recognition) output often contains errors, especially with Arabic text. Baburchi solves this by:
+
+- Using **Needleman-Wunsch global sequence alignment** for optimal text correction
+- Preserving special Arabic symbols like religious honorifics (ﷺ, ﷽, ﷻ)
+- Detecting and removing OCR noise artifacts
+- Normalizing footnotes and references
+- Balancing quotes and brackets
+- Finding fuzzy matches across multi-page documents
+
+<CardGroup cols={2}>
+  <Card
+    title="Quick Start"
+    icon="rocket"
+    href="/quickstart"
+  >
+    Get started with Baburchi in under 5 minutes
+  </Card>
+  <Card
+    title="Installation"
+    icon="download"
+    href="/installation"
+  >
+    Install via npm, yarn, pnpm, or bun
+  </Card>
+  <Card
+    title="API Reference"
+    icon="code"
+    href="/api-reference"
+  >
+    Comprehensive API documentation
+  </Card>
+  <Card
+    title="GitHub Repository"
+    icon="github"
+    href="https://github.com/ragaeeb/baburchi"
+  >
+    View source code and contribute
+  </Card>
+</CardGroup>
+
+## Core Features
+
+<AccordionGroup>
+  <Accordion title="🧠 Sequence-Aware Typo Repair" icon="wand-magic-sparkles">
+    Uses the Needleman-Wunsch alignment algorithm with typo symbol preservation and duplicate pruning. Perfect for correcting OCR mistakes while maintaining text integrity.
+    
+    ```typescript
+    import { fixTypo } from 'baburchi';
+    
+    const original = 'محمد صلى الله عليه وسلم رسول الله';
+    const corrected = 'محمد ﷺ رسول الله';
+    const result = fixTypo(original, corrected, { 
+      typoSymbols: ['ﷺ', '﷽', 'ﷻ'] 
+    });
+    // Result: 'محمد ﷺ رسول الله عليه وسلم'
+    ```
+  </Accordion>
+
+  <Accordion title="📄 Multi-Page Fuzzy Search" icon="magnifying-glass">
+    Hybrid exact/fuzzy matching with q-gram seeding and cross-page seam handling. Find text fragments even when they span page boundaries.
+    
+    ```typescript
+    import { findMatches } from 'baburchi';
+    
+    const pages = [
+      'هذا النص في الصفحة الأولى',
+      'النص الثاني في الصفحة الثانية'
+    ];
+    const excerpts = ['النص في الصفحة الأولى'];
+    const matches = findMatches(pages, excerpts);
+    // Returns: [0] (found on page 0)
+    ```
+  </Accordion>
+
+  <Accordion title="📝 Footnote Normalization" icon="note">
+    Converts OCR-confused numerals, fills empty references, and keeps body/footnote sets in sync.
+    
+    ```typescript
+    import { correctReferences, hasInvalidFootnotes } from 'baburchi';
+    
+    const hasErrors = hasInvalidFootnotes('Text with () reference'); // true
+    
+    const lines = [
+      { text: 'Main text ()', isFootnote: false },
+      { text: '() Footnote content', isFootnote: true }
+    ];
+    const corrected = correctReferences(lines);
+    ```
+  </Accordion>
+
+  <Accordion title="🧮 Bracket & Quote Balancing" icon="brackets-curly">
+    Detects mismatched punctuation with positional metadata for editor highlighting.
+    
+    ```typescript
+    import { checkBalance, getUnbalancedErrors } from 'baburchi';
+    
+    const result = checkBalance('Hello "world" and (test)');
+    console.log(result.isBalanced); // true
+    
+    const errors = getUnbalancedErrors('Unmatched (bracket');
+    // Returns error positions for highlighting
+    ```
+  </Accordion>
+
+  <Accordion title="🧹 Noise Classification" icon="filter">
+    Arabic-aware heuristics for punctuation spam, spacing artifacts, and mixed-script clutter.
+    
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+    
+    isArabicTextNoise('---'); // true (formatting artifact)
+    isArabicTextNoise('السلام عليكم'); // false (valid content)
+    isArabicTextNoise('ABC'); // true (uppercase-only pattern)
+    ```
+  </Accordion>
+
+  <Accordion title="📊 Arabic Text Normalization" icon="text">
+    Configurable sanitization with presets for light cleanup, search normalization, or aggressive indexing.
+    
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+    
+    // Light display cleanup
+    sanitizeArabic('  مرحبا   بالعالم  ', 'light'); 
+    // → 'مرحبا بالعالم'
+    
+    // Search normalization (removes diacritics)
+    sanitizeArabic('اَلسَّلَامُ عَلَيْكُمْ', 'search'); 
+    // → 'السلام عليكم'
+    
+    // Aggressive indexing (letters + spaces only)
+    sanitizeArabic('اَلسَّلَامُ 1435/3/29 هـ — www', 'aggressive'); 
+    // → 'السلام'
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Performance Characteristics
+
+<CardGroup cols={3}>
+  <Card title="Time Complexity" icon="clock">
+    **O(m×n)** for alignment where m and n are token sequence lengths
+  </Card>
+  <Card title="Space Complexity" icon="memory">
+    **O(min(m,n))** using space-optimized dynamic programming
+  </Card>
+  <Card title="Bundle Size" icon="box">
+    Lightweight with zero dependencies for optimal performance
+  </Card>
+</CardGroup>
+
+## Platform Support
+
+Baburchi works in all modern JavaScript environments:
+
+<Tabs>
+  <Tab title="Node.js">
+    ✅ **Node.js 24.0.0+**
+    
+    Fully supported with ESM imports
+  </Tab>
+  <Tab title="Bun">
+    ✅ **Bun 1.3.5+**
+    
+    Optimized for Bun runtime with native TypeScript support
+  </Tab>
+  <Tab title="Browser">
+    ✅ **Modern Browsers**
+    
+    Works in all ES2023+ compatible browsers
+  </Tab>
+  <Tab title="Deno">
+    ✅ **Deno**
+    
+    Compatible with npm compatibility layer
+  </Tab>
+</Tabs>
+
+## TypeScript First
+
+Baburchi is written in TypeScript and provides comprehensive type definitions out of the box:
+
+```typescript
+import type { FixTypoOptions, MatchPolicy, SanitizeOptions } from 'baburchi';
+
+const options: FixTypoOptions = {
+  typoSymbols: ['ﷺ'],
+  similarityThreshold: 0.7,
+  highSimilarityThreshold: 0.9,
+};
+```
+
+<Note>
+  All exported functions include complete JSDoc blocks describing parameters, return values, edge cases, and usage hints for excellent IDE integration.
+</Note>
+
+## Next Steps
+
+<Steps>
+  <Step title="Install Baburchi">
+    Follow the [installation guide](/installation) to add Baburchi to your project
+  </Step>
+  <Step title="Try the Quick Start">
+    Complete the [quick start guide](/quickstart) to see Baburchi in action
+  </Step>
+  <Step title="Explore the API">
+    Browse the [API reference](/api-reference) for detailed documentation
+  </Step>
+  <Step title="Join the Community">
+    Star the [GitHub repository](https://github.com/ragaeeb/baburchi) and contribute
+  </Step>
+</Steps>
+
+## Open Source & MIT Licensed
+
+Baburchi is released under the MIT License. Contributions are welcome!
+
+<CardGroup cols={2}>
+  <Card
+    title="Report Issues"
+    icon="github"
+    href="https://github.com/ragaeeb/baburchi/issues"
+  >
+    Found a bug? Report it on GitHub
+  </Card>
+  <Card
+    title="View Changelog"
+    icon="list"
+    href="https://github.com/ragaeeb/baburchi/blob/main/CHANGELOG.MD"
+  >
+    See what's new in each release
+  </Card>
+</CardGroup>

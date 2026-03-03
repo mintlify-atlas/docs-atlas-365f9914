@@ -1,0 +1,240 @@
+---
+title: Typo Correction
+description: Fix OCR typos using sequence alignment algorithms with Arabic text support
+---
+
+## Overview
+
+Baburchi's typo correction feature uses the **Needleman-Wunsch global sequence alignment algorithm** to intelligently correct OCR errors by comparing original text with reference text. It's specifically optimized for Arabic text processing with support for special religious symbols, footnote handling, and diacritic preservation.
+
+## Core Functions
+
+### fixTypo
+
+The main function for correcting typos using text alignment.
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const original = 'محمد صلى الله عليه وسلم رسول الله';
+const corrected = 'محمد ﷺ رسول الله';
+const typoSymbols = ['ﷺ', '﷽', 'ﷻ'];
+
+const result = fixTypo(original, corrected, { typoSymbols });
+console.log(result); // 'محمد ﷺ رسول الله عليه وسلم'
+```
+
+#### Parameters
+
+<ParamField path="original" type="string" required>
+  The original OCR text that may contain typos
+</ParamField>
+
+<ParamField path="correction" type="string" required>
+  The reference text for comparison
+</ParamField>
+
+<ParamField path="options" type="object" required>
+  Configuration options:
+  
+  - `typoSymbols` (string[], required): Array of special symbols to preserve
+  - `similarityThreshold` (number, optional): Threshold for token alignment (default: 0.6)
+  - `highSimilarityThreshold` (number, optional): Threshold for duplicate detection (default: 0.8)
+</ParamField>
+
+#### Returns
+
+Corrected text string with typos fixed
+
+### processTextAlignment
+
+Low-level function for advanced text processing with full configuration control.
+
+```typescript
+import { processTextAlignment } from 'baburchi';
+
+const options = {
+  typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+  similarityThreshold: 0.7,
+  highSimilarityThreshold: 0.9,
+};
+
+const result = processTextAlignment(
+  'Original text with typos',
+  'Reference text for correction',
+  options
+);
+```
+
+## Usage Examples
+
+<Tabs>
+  <Tab title="Religious Symbols">
+    OCR often splits religious phrases into individual words. The typo correction algorithm preserves special symbols while keeping the expanded text.
+
+    ```typescript
+    import { fixTypo } from 'baburchi';
+
+    // OCR might split religious phrases
+    const ocrText = 'محمد صلى الله عليه وسلم خير الأنام';
+    const referenceText = 'محمد ﷺ خير الأنام';
+
+    const result = fixTypo(ocrText, referenceText, {
+      typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+      similarityThreshold: 0.7,
+    });
+
+    console.log(result); // 'محمد ﷺ خير الأنام'
+    ```
+  </Tab>
+
+  <Tab title="Custom Thresholds">
+    Adjust similarity thresholds for stricter or more lenient alignment.
+
+    ```typescript
+    import { fixTypo } from 'baburchi';
+
+    const result = fixTypo(original, reference, {
+      typoSymbols: ['ﷺ'],
+      similarityThreshold: 0.8, // Stricter alignment
+      highSimilarityThreshold: 0.95, // Very strict duplicate detection
+    });
+    ```
+  </Tab>
+
+  <Tab title="Footnote Handling">
+    The algorithm intelligently handles embedded and standalone footnotes.
+
+    ```typescript
+    import { fixTypo } from 'baburchi';
+
+    // Handles embedded and standalone footnotes intelligently
+    const textWithFootnotes = 'النص (١) مع الحواشي (٢)أخرجه البخاري';
+    const reference = 'النص (١) مع الحواشي (٢)';
+
+    const corrected = fixTypo(textWithFootnotes, reference, {
+      typoSymbols: [],
+    });
+    // Result preserves footnote formatting
+    ```
+  </Tab>
+</Tabs>
+
+## How It Works
+
+<Steps>
+  <Step title="Tokenization">
+    Text is split into tokens while preserving special symbols defined in `typoSymbols`.
+  </Step>
+  
+  <Step title="Normalization">
+    Arabic text is normalized by removing diacritics and tatweel marks for comparison.
+  </Step>
+  
+  <Step title="Alignment">
+    Tokens are aligned using dynamic programming with custom scoring:
+    - **Perfect Match** (+2): Identical tokens after normalization
+    - **Soft Match** (+1): High similarity or contains typo symbols
+    - **Mismatch** (-2): Dissimilar tokens
+    - **Gap Penalty** (-1): Insertion or deletion
+  </Step>
+  
+  <Step title="Selection">
+    Best tokens are selected based on similarity and special rules:
+    - Preserved original if same after normalization (keeps diacritics)
+    - Handle embedded and standalone footnotes
+    - Prefer typo symbols when present
+    - Choose based on similarity threshold
+  </Step>
+  
+  <Step title="Post-processing">
+    Duplicates are removed and footnotes are fused for clean output.
+  </Step>
+</Steps>
+
+## Performance Characteristics
+
+<CardGroup cols={2}>
+  <Card title="Time Complexity" icon="clock">
+    O(m×n) for alignment, where m and n are token sequence lengths
+  </Card>
+  <Card title="Space Complexity" icon="memory">
+    O(min(m,n)) using space-optimized dynamic programming
+  </Card>
+  <Card title="Memory Efficiency" icon="gauge">
+    Processes text in chunks without storing large matrices
+  </Card>
+  <Card title="Optimization" icon="bolt">
+    Avoids full string normalization on every comparison
+  </Card>
+</CardGroup>
+
+## Advanced Configuration
+
+<Accordion title="Similarity Thresholds">
+  The algorithm uses two thresholds:
+
+  - **similarityThreshold** (default: 0.6): Controls when tokens are considered similar enough to align
+  - **highSimilarityThreshold** (default: 0.8): Controls duplicate detection sensitivity
+
+  Lower thresholds are more permissive, higher thresholds require closer matches.
+</Accordion>
+
+<Accordion title="Typo Symbol Handling">
+  Special symbols are preserved during alignment. Common Arabic religious symbols:
+  
+  - `ﷺ` - Peace be upon him (PBUH)
+  - `﷽` - Bismillah
+  - `ﷻ` - Jalla Jalaluhu
+  
+  These symbols often get expanded to full phrases in OCR output. The algorithm preserves both the symbol and the expanded text when appropriate.
+</Accordion>
+
+<Accordion title="Footnote Processing">
+  The algorithm handles two types of footnotes:
+  
+  1. **Embedded footnotes**: Text like `النص(١)` where the footnote is attached to a word
+  2. **Standalone footnotes**: Separate footnote markers like `(١)`
+  
+  Footnotes are intelligently fused and positioned during post-processing.
+</Accordion>
+
+<Note>
+  The typo correction algorithm is designed for cases where you have both an OCR output and a reference text. It's not meant for standalone spelling correction.
+</Note>
+
+<Warning>
+  Very short texts (< 3 tokens) may not align well. Consider using longer context when possible.
+</Warning>
+
+## Related Functions
+
+Utility functions for advanced use cases:
+
+```typescript
+import {
+  calculateSimilarity,
+  tokenizeText,
+  alignTokenSequences,
+} from 'baburchi';
+
+// Calculate similarity between two strings
+const similarity = calculateSimilarity('hello', 'helo'); // 0.8
+
+// Tokenize with symbol preservation
+const tokens = tokenizeText('محمد ﷺ رسول', ['ﷺ']); // ['محمد', 'ﷺ', 'رسول']
+```
+
+## TypeScript Support
+
+Full type definitions are provided:
+
+```typescript
+import type { FixTypoOptions } from 'baburchi';
+
+const options: FixTypoOptions = {
+  typoSymbols: ['ﷺ'],
+  similarityThreshold: 0.7,
+  highSimilarityThreshold: 0.9,
+};
+```

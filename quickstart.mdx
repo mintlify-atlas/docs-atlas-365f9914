@@ -1,80 +1,553 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quick Start Guide
+description: Get started with Baburchi in under 5 minutes - from installation to your first working example
 ---
 
-## Get started in three steps
+# Quick Start Guide
 
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+Get up and running with Baburchi in just a few minutes. This guide will walk you through installation, basic usage, and common patterns.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  **Prerequisites:** Node.js 24+ or Bun 1.3.5+
+  
+  Haven't installed Baburchi yet? See the [installation guide](/installation).
 </Note>
+
+## Your First Example
+
+Let's start with a simple Arabic text correction example:
+
+<Steps>
+  <Step title="Install Baburchi">
+    ```bash
+    npm install baburchi
+    ```
+  </Step>
+  
+  <Step title="Create your first script">
+    Create a file called `example.ts` (or `example.js`):
+    
+    ```typescript example.ts
+    import { fixTypo, isArabicTextNoise } from 'baburchi';
+    
+    // OCR output with expanded religious phrase
+    const ocrText = 'محمد صلى الله عليه وسلم رسول الله';
+    
+    // Reference text with proper symbol
+    const referenceText = 'محمد ﷺ رسول الله';
+    
+    // Fix the typo while preserving the phrase
+    const corrected = fixTypo(ocrText, referenceText, {
+      typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+      similarityThreshold: 0.7,
+      highSimilarityThreshold: 0.9
+    });
+    
+    console.log('Original:', ocrText);
+    console.log('Corrected:', corrected);
+    // Output: 'محمد ﷺ رسول الله عليه وسلم'
+    
+    // Check for noise
+    console.log(isArabicTextNoise('---')); // true
+    console.log(isArabicTextNoise('السلام عليكم')); // false
+    ```
+  </Step>
+  
+  <Step title="Run it">
+    <CodeGroup>
+    
+    ```bash Bun (Recommended)
+    bun run example.ts
+    ```
+    
+    ```bash Node.js
+    node --loader ts-node/esm example.ts
+    # Or compile first with tsc
+    ```
+    
+    </CodeGroup>
+  </Step>
+</Steps>
+
+<Check>
+  You just corrected OCR text using sequence alignment! The religious phrase "صلى الله عليه وسلم" was intelligently merged with the symbol "ﷺ".
+</Check>
+
+## Common Use Cases
+
+<Tabs>
+  <Tab title="Typo Correction">
+    ### Arabic Text Typo Correction
+    
+    The most common use case - fixing OCR mistakes while preserving special symbols:
+    
+    ```typescript
+    import { fixTypo } from 'baburchi';
+    
+    // Define special symbols to preserve
+    const religiousSymbols = ['ﷺ', '﷽', 'ﷻ'];
+    
+    // OCR might expand these symbols into full phrases
+    const ocrOutput = 'قال رسول الله صلى الله عليه وسلم';
+    const reference = 'قال رسول الله ﷺ';
+    
+    const fixed = fixTypo(ocrOutput, reference, {
+      typoSymbols: religiousSymbols,
+      similarityThreshold: 0.7,
+      highSimilarityThreshold: 0.9
+    });
+    
+    console.log(fixed);
+    // Merges the phrase with the symbol intelligently
+    ```
+    
+    <Accordion title="How it works">
+      Baburchi uses the **Needleman-Wunsch algorithm** to align tokens:
+      
+      1. **Tokenization**: Text is split into tokens while preserving special symbols
+      2. **Normalization**: Arabic text is normalized (removing diacritics, tatweel)
+      3. **Alignment**: Tokens are aligned using dynamic programming
+      4. **Selection**: Best tokens are selected based on similarity
+      5. **Post-processing**: Duplicates removed, footnotes fused
+      
+      **Scoring:**
+      - Perfect match: +2
+      - Soft match: +1  
+      - Mismatch: -2
+      - Gap: -1
+    </Accordion>
+  </Tab>
+  
+  <Tab title="Text Sanitization">
+    ### Arabic Text Normalization
+    
+    Clean up Arabic text for search, display, or indexing:
+    
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+    
+    // Light cleanup for display
+    const display = sanitizeArabic(
+      '  مرحبا\u200C\u200D   بالعالم  ',
+      'light'
+    );
+    console.log(display); // 'مرحبا بالعالم'
+    
+    // Search normalization (removes diacritics)
+    const search = sanitizeArabic(
+      'اَلسَّلَامُ عَلَيْكُمْ',
+      'search'
+    );
+    console.log(search); // 'السلام عليكم'
+    
+    // Aggressive indexing (letters + spaces only)
+    const index = sanitizeArabic(
+      'اَلسَّلَامُ 1435/3/29 هـ — www.example.com',
+      'aggressive'
+    );
+    console.log(index); // 'السلام'
+    ```
+    
+    <CardGroup cols={3}>
+      <Card title="Light" icon="feather">
+        Basic cleanup:
+        - Strip zero-width chars
+        - Collapse whitespace
+        - Trim spaces
+      </Card>
+      <Card title="Search" icon="magnifying-glass">
+        Search-friendly:
+        - Light cleanup
+        - Remove diacritics
+        - Normalize letters
+        - Strip footnotes
+      </Card>
+      <Card title="Aggressive" icon="bolt">
+        Indexing mode:
+        - Search normalization
+        - Letters + spaces only
+        - Remove all symbols
+      </Card>
+    </CardGroup>
+    
+    ### Custom Sanitization
+    
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+    
+    // Fine-tuned control
+    const custom = sanitizeArabic('أبـــتِـــكَةُ', {
+      base: 'none',           // Start from scratch
+      stripTatweel: true,     // Remove tatweel (ـ)
+      stripDiacritics: false, // Keep diacritics
+      normalizeAlif: true,    // Normalize alif variants
+      trim: true
+    });
+    ```
+  </Tab>
+  
+  <Tab title="Fuzzy Search">
+    ### Multi-Page Fuzzy Matching
+    
+    Find text excerpts across multiple pages with fuzzy matching:
+    
+    ```typescript
+    import { findMatches, findMatchesAll } from 'baburchi';
+    
+    const pages = [
+      'هذا النص في الصفحة الأولى مع محتوى إضافي',
+      'النص الثاني يظهر هنا في الصفحة الثانية',
+      'الصفحة الثالثة تحتوي على نص مختلف'
+    ];
+    
+    const excerpts = [
+      'النص في الصفحة الأولى',
+      'النص الثاني يظهر',
+      'نص غير موجود'
+    ];
+    
+    // Find best match for each excerpt
+    const matches = findMatches(pages, excerpts);
+    console.log(matches); // [0, 1, -1]
+    // First excerpt found on page 0
+    // Second excerpt found on page 1  
+    // Third excerpt not found (-1)
+    
+    // Find all potential matches
+    const allMatches = findMatchesAll(pages, excerpts);
+    console.log(allMatches);
+    // [[0], [1], []] - arrays of matching pages
+    ```
+    
+    ### Custom Match Policy
+    
+    Fine-tune the fuzzy matching algorithm:
+    
+    ```typescript
+    import { findMatches } from 'baburchi';
+    import type { MatchPolicy } from 'baburchi';
+    
+    const policy: MatchPolicy = {
+      enableFuzzy: true,
+      maxEditAbs: 6,           // Allow more differences
+      maxEditRel: 0.3,         // 30% edit distance
+      q: 4,                    // 4-gram size
+      gramsPerExcerpt: 30,     // More samples
+      maxCandidatesPerExcerpt: 150,
+      seamLen: 512             // Cross-page seam length
+    };
+    
+    const matches = findMatches(pages, excerpts, policy);
+    ```
+  </Tab>
+  
+  <Tab title="Noise Detection">
+    ### OCR Noise Detection
+    
+    Identify and filter out OCR artifacts:
+    
+    ```typescript
+    import { isArabicTextNoise, analyzeCharacterStats } from 'baburchi';
+    
+    // Detect common noise patterns
+    console.log(isArabicTextNoise('---'));  // true
+    console.log(isArabicTextNoise('...'));  // true
+    console.log(isArabicTextNoise('ABC'));  // true
+    console.log(isArabicTextNoise('!!!'));  // true
+    
+    // Valid content
+    console.log(isArabicTextNoise('السلام عليكم')); // false
+    console.log(isArabicTextNoise('محمد ﷺ'));      // false
+    
+    // Clean OCR output
+    const ocrLines = [
+      'السلام عليكم ورحمة الله',
+      '---',
+      'هذا النص صحيح',
+      'ABC',
+      'محمد ﷺ رسول الله'
+    ];
+    
+    const cleanLines = ocrLines.filter(line => 
+      !isArabicTextNoise(line.trim())
+    );
+    console.log(cleanLines);
+    // ['السلام عليكم ورحمة الله', 'هذا النص صحيح', 'محمد ﷺ رسول الله']
+    ```
+    
+    ### Character Analysis
+    
+    ```typescript
+    import { analyzeCharacterStats } from 'baburchi';
+    
+    const stats = analyzeCharacterStats('مرحبا 123!');
+    console.log(stats);
+    // {
+    //   arabicCount: 5,
+    //   digitCount: 3,
+    //   latinCount: 0,
+    //   spaceCount: 1,
+    //   punctuationCount: 1,
+    //   symbolCount: 0,
+    //   charFreq: Map { 'م' => 1, 'ر' => 1, ... }
+    // }
+    ```
+  </Tab>
+</Tabs>
+
+## Real-World Example: OCR Post-Processing Pipeline
+
+Here's a complete example of processing OCR output:
+
+```typescript ocr-pipeline.ts
+import { 
+  fixTypo, 
+  sanitizeArabic, 
+  isArabicTextNoise,
+  checkBalance,
+  hasInvalidFootnotes,
+  standardizeHijriSymbol
+} from 'baburchi';
+
+interface OCRPage {
+  pageNumber: number;
+  rawText: string;
+  correctedText?: string;
+}
+
+function processOCRDocument(
+  pages: OCRPage[], 
+  referenceText?: string
+): OCRPage[] {
+  return pages.map(page => {
+    let text = page.rawText;
+    
+    // Step 1: Remove noise
+    const lines = text.split('\n');
+    const cleanLines = lines.filter(line => {
+      const trimmed = line.trim();
+      return trimmed.length > 0 && !isArabicTextNoise(trimmed);
+    });
+    text = cleanLines.join('\n');
+    
+    // Step 2: Standardize Hijri dates
+    text = standardizeHijriSymbol(text);
+    
+    // Step 3: Sanitize Arabic text
+    text = sanitizeArabic(text, 'light');
+    
+    // Step 4: Apply typo correction if reference available
+    if (referenceText) {
+      text = fixTypo(text, referenceText, {
+        typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+        similarityThreshold: 0.7,
+        highSimilarityThreshold: 0.9
+      });
+    }
+    
+    // Step 5: Check for balance issues
+    const balanceResult = checkBalance(text);
+    if (!balanceResult.isBalanced) {
+      console.warn(
+        `Page ${page.pageNumber} has ${balanceResult.errors.length} balance errors`
+      );
+    }
+    
+    // Step 6: Check for invalid footnotes
+    if (hasInvalidFootnotes(text)) {
+      console.warn(`Page ${page.pageNumber} has invalid footnotes`);
+    }
+    
+    return {
+      ...page,
+      correctedText: text
+    };
+  });
+}
+
+// Usage
+const rawPages: OCRPage[] = [
+  {
+    pageNumber: 1,
+    rawText: 'محمد صلى الله عليه وسلم\n---\nرسول الله 632 ه'
+  }
+];
+
+const processed = processOCRDocument(rawPages);
+console.log(processed[0].correctedText);
+```
+
+<Accordion title="Pipeline Breakdown">
+  This pipeline demonstrates best practices:
+  
+  1. **Noise Removal**: Filter out OCR artifacts using `isArabicTextNoise`
+  2. **Date Standardization**: Fix Hijri date markers with `standardizeHijriSymbol`
+  3. **Text Sanitization**: Clean up formatting with `sanitizeArabic`
+  4. **Typo Correction**: Apply intelligent fixes with `fixTypo`
+  5. **Balance Checking**: Verify brackets/quotes with `checkBalance`
+  6. **Footnote Validation**: Check references with `hasInvalidFootnotes`
+</Accordion>
+
+## Performance Tips
+
+<CardGroup cols={2}>
+  <Card title="Batch Processing" icon="layer-group">
+    Use array input for sanitization:
+    
+    ```typescript
+    // Process multiple texts efficiently
+    const texts = ['text1', 'text2', 'text3'];
+    const cleaned = sanitizeArabic(texts, 'search');
+    ```
+  </Card>
+  
+  <Card title="Factory Pattern" icon="industry">
+    Pre-resolve options for repeated use:
+    
+    ```typescript
+    import { createArabicSanitizer } from 'baburchi';
+    
+    const sanitize = createArabicSanitizer('search');
+    const results = texts.map(sanitize);
+    ```
+  </Card>
+  
+  <Card title="Custom Policies" icon="sliders">
+    Tune fuzzy matching for your needs:
+    
+    ```typescript
+    const fastPolicy = {
+      enableFuzzy: true,
+      maxCandidatesPerExcerpt: 20,
+      gramsPerExcerpt: 3
+    };
+    ```
+  </Card>
+  
+  <Card title="Threshold Tuning" icon="gauge">
+    Adjust similarity thresholds:
+    
+    ```typescript
+    // Stricter matching
+    const strict = { 
+      similarityThreshold: 0.9,
+      highSimilarityThreshold: 0.95 
+    };
+    ```
+  </Card>
+</CardGroup>
+
+## Common Patterns
+
+<AccordionGroup>
+  <Accordion title="Text Alignment for Poetry" icon="book">
+    Reconstruct fragmented poetry lines:
+    
+    ```typescript
+    import { alignTextSegments } from 'baburchi';
+    
+    const targetLines = [
+      '',
+      'قد قُدِّم العَجْبُ على الرُّوَيس وشارف الوهدُ أبا قُبيسِ',
+      'وطاول البقلُ فروعَ الميْس وهبت العنز لقرع التيسِ',
+      ''
+    ];
+    
+    const segments = [
+      'Header',
+      'قد قُدِّم العَجْبُ على الرُّوَيس',
+      'وشارف الوهدُ أبا قُبيسِ',
+      'وطاول البقلُ فروعَ الميْس',
+      'وهبت العنز لقرع التيسِ',
+      'Footer'
+    ];
+    
+    const aligned = alignTextSegments(targetLines, segments);
+    // Intelligently combines segments to match target
+    ```
+  </Accordion>
+  
+  <Accordion title="Footnote Processing" icon="note">
+    Correct and normalize footnote references:
+    
+    ```typescript
+    import { correctReferences, hasInvalidFootnotes } from 'baburchi';
+    
+    const lines = [
+      { text: 'Main text with () reference', isFootnote: false },
+      { text: '(O) Footnote content', isFootnote: true }
+    ];
+    
+    // Check for issues
+    if (hasInvalidFootnotes(lines[0].text)) {
+      // Fix the references
+      const corrected = correctReferences(lines);
+      console.log(corrected);
+    }
+    ```
+  </Accordion>
+  
+  <Accordion title="Balance Validation" icon="scale-balanced">
+    Check and report bracket/quote balance:
+    
+    ```typescript
+    import { checkBalance, getUnbalancedErrors } from 'baburchi';
+    
+    const text = 'Text with (unclosed bracket and "quote';
+    
+    // Quick check
+    const { isBalanced, errors } = checkBalance(text);
+    
+    if (!isBalanced) {
+      // Get detailed error positions
+      const detailedErrors = getUnbalancedErrors(text);
+      
+      detailedErrors.forEach(error => {
+        console.log(
+          `${error.type} error: "${error.char}" at ` +
+          `position ${error.absoluteIndex} (${error.reason})`
+        );
+      });
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<Steps>
+  <Step title="Explore the API">
+    Check out the [API Reference](/api-reference) for comprehensive documentation of all functions
+  </Step>
+  
+  <Step title="Try Advanced Features">
+    Learn about [fuzzy matching](/features/fuzzy-matching), [text alignment](/guides/text-alignment), and [noise detection](/features/noise-detection)
+  </Step>
+  
+  <Step title="See Examples">
+    Browse the [examples directory](https://github.com/ragaeeb/baburchi/tree/main/examples) for more use cases
+  </Step>
+  
+  <Step title="Try the Demo">
+    Experiment with the [interactive demo](https://baburchi.surge.sh) to see all features in action
+  </Step>
+</Steps>
+
+## Need Help?
+
+<CardGroup cols={2}>
+  <Card
+    title="GitHub Issues"
+    icon="github"
+    href="https://github.com/ragaeeb/baburchi/issues"
+  >
+    Report bugs or request features
+  </Card>
+  <Card
+    title="API Reference"
+    icon="book"
+    href="/api-reference"
+  >
+    Detailed function documentation
+  </Card>
+</CardGroup>

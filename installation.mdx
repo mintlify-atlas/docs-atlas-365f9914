@@ -1,0 +1,380 @@
+---
+title: Installation
+description: Install Baburchi using npm, yarn, pnpm, or bun package managers
+---
+
+# Installation
+
+Baburchi is available on [npm](https://www.npmjs.com/package/baburchi) and can be installed using your preferred package manager.
+
+<Note>
+  **Current version:** 1.7.3
+  
+  View the [changelog](https://github.com/ragaeeb/baburchi/blob/main/CHANGELOG.MD) for release notes.
+</Note>
+
+## Quick Install
+
+<CodeGroup>
+
+```bash npm
+npm install baburchi
+```
+
+```bash yarn
+yarn add baburchi
+```
+
+```bash pnpm
+pnpm add baburchi
+```
+
+```bash bun
+bun add baburchi
+```
+
+</CodeGroup>
+
+## Package Manager Requirements
+
+Baburchi requires specific minimum versions for optimal compatibility:
+
+<CardGroup cols={2}>
+  <Card title="Node.js" icon="node-js">
+    **Version 24.0.0 or higher**
+    
+    Uses modern ES2023+ features
+  </Card>
+  <Card title="Bun" icon="bread-slice">
+    **Version 1.3.5 or higher**
+    
+    Recommended for best performance
+  </Card>
+</CardGroup>
+
+<Accordion title="Why these version requirements?">
+  Baburchi uses modern JavaScript features including:
+  - ESM (ECMAScript Modules) for tree-shaking
+  - Latest TypeScript features for type safety
+  - Modern string manipulation APIs
+  - Optimized Unicode handling for Arabic text
+  
+  These features ensure optimal performance and bundle size.
+</Accordion>
+
+## Verify Installation
+
+After installation, verify that Baburchi is correctly installed:
+
+<CodeGroup>
+
+```typescript TypeScript/ESM
+import { fixTypo, isArabicTextNoise } from 'baburchi';
+
+console.log(typeof fixTypo); // 'function'
+console.log(typeof isArabicTextNoise); // 'function'
+```
+
+```javascript CommonJS
+const { fixTypo, isArabicTextNoise } = require('baburchi');
+
+console.log(typeof fixTypo); // 'function'
+console.log(typeof isArabicTextNoise); // 'function'
+```
+
+</CodeGroup>
+
+<Check>
+  If both functions are defined, Baburchi is installed correctly!
+</Check>
+
+## TypeScript Configuration
+
+Baburchi is written in TypeScript and includes type definitions. For the best development experience, ensure your `tsconfig.json` includes:
+
+```json tsconfig.json
+{
+  "compilerOptions": {
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": false
+  }
+}
+```
+
+<Tip>
+  Baburchi's type definitions include comprehensive JSDoc comments that provide inline documentation in your IDE.
+</Tip>
+
+## Import Syntax
+
+Baburchi supports multiple import patterns:
+
+<CodeGroup>
+
+```typescript Named Imports (Recommended)
+import { fixTypo, sanitizeArabic, findMatches } from 'baburchi';
+
+// Use specific functions
+const result = fixTypo(original, corrected, { typoSymbols: ['ﷺ'] });
+```
+
+```typescript Namespace Import
+import * as baburchi from 'baburchi';
+
+// Access via namespace
+const result = baburchi.fixTypo(original, corrected, { 
+  typoSymbols: ['ﷺ'] 
+});
+```
+
+```typescript Type Imports
+import type { FixTypoOptions, MatchPolicy, SanitizeOptions } from 'baburchi';
+
+// Use types in your code
+const options: FixTypoOptions = {
+  typoSymbols: ['ﷺ'],
+  similarityThreshold: 0.7,
+  highSimilarityThreshold: 0.9,
+};
+```
+
+</CodeGroup>
+
+## Bundle Information
+
+Baburchi is optimized for minimal bundle impact:
+
+<CardGroup cols={3}>
+  <Card title="Zero Dependencies" icon="feather">
+    No external runtime dependencies
+  </Card>
+  <Card title="Tree-Shakeable" icon="tree">
+    Import only what you need
+  </Card>
+  <Card title="Side-Effect Free" icon="shield-check">
+    Safe for aggressive bundling
+  </Card>
+</CardGroup>
+
+<Tip>
+  Check the current bundle size at [bundlejs.com](https://bundlejs.com/?q=baburchi%40latest)
+</Tip>
+
+## Platform-Specific Notes
+
+<Tabs>
+  <Tab title="Node.js">
+    ### Node.js Setup
+    
+    Ensure you're using Node.js 24.0.0 or higher:
+    
+    ```bash
+    node --version
+    # Should output v24.0.0 or higher
+    ```
+    
+    For ESM support, add to your `package.json`:
+    
+    ```json package.json
+    {
+      "type": "module"
+    }
+    ```
+    
+    Or use the `.mjs` extension for your files.
+  </Tab>
+  
+  <Tab title="Bun">
+    ### Bun Setup (Recommended)
+    
+    Baburchi is optimized for Bun with native TypeScript support:
+    
+    ```bash
+    bun --version
+    # Should output 1.3.5 or higher
+    ```
+    
+    No additional configuration needed - just import and use:
+    
+    ```typescript index.ts
+    import { fixTypo } from 'baburchi';
+    
+    // Works directly with .ts files
+    const result = fixTypo(original, corrected, { typoSymbols: ['ﷺ'] });
+    ```
+    
+    Run with:
+    
+    ```bash
+    bun run index.ts
+    ```
+  </Tab>
+  
+  <Tab title="Browser">
+    ### Browser Setup
+    
+    Use with your favorite bundler (Vite, Webpack, etc.):
+    
+    ```typescript
+    import { sanitizeArabic, isArabicTextNoise } from 'baburchi';
+    
+    // Works in modern browsers (ES2023+)
+    const clean = sanitizeArabic(ocrText, 'search');
+    ```
+    
+    <Warning>
+      Baburchi requires ES2023+ support. For older browsers, configure your bundler to transpile:
+      
+      ```javascript vite.config.js
+      export default {
+        build: {
+          target: 'es2015' // Transpile for older browsers
+        }
+      }
+      ```
+    </Warning>
+  </Tab>
+  
+  <Tab title="Deno">
+    ### Deno Setup
+    
+    Import from npm using the `npm:` specifier:
+    
+    ```typescript
+    import { fixTypo, sanitizeArabic } from 'npm:baburchi@latest';
+    
+    const result = fixTypo(original, corrected, { 
+      typoSymbols: ['ﷺ'] 
+    });
+    ```
+    
+    Or add to your `deno.json`:
+    
+    ```json deno.json
+    {
+      "imports": {
+        "baburchi": "npm:baburchi@^1.7.3"
+      }
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Development Dependencies
+
+If you're contributing to Baburchi or want to run tests locally:
+
+<Steps>
+  <Step title="Clone the Repository">
+    ```bash
+    git clone https://github.com/ragaeeb/baburchi.git
+    cd baburchi
+    ```
+  </Step>
+  
+  <Step title="Install Dependencies">
+    ```bash
+    bun install
+    ```
+    
+    <Note>
+      Development requires [Bun](https://bun.sh/) for optimal performance.
+    </Note>
+  </Step>
+  
+  <Step title="Run Tests">
+    ```bash
+    bun test
+    
+    # With coverage
+    bun test --coverage
+    
+    # Watch mode
+    bun test --watch
+    ```
+  </Step>
+  
+  <Step title="Build the Library">
+    ```bash
+    bun run build
+    ```
+    
+    This uses [tsdown](https://github.com/sxzz/tsdown) for fast bundling.
+  </Step>
+  
+  <Step title="Run Linting">
+    ```bash
+    bun run lint
+    ```
+    
+    Uses [Biome](https://biomejs.dev/) for fast formatting and linting.
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Module not found error">
+    If you see `Cannot find module 'baburchi'`:
+    
+    1. Verify installation: `npm list baburchi`
+    2. Check that your `package.json` includes baburchi in dependencies
+    3. Try removing `node_modules` and reinstalling:
+       ```bash
+       rm -rf node_modules package-lock.json
+       npm install
+       ```
+  </Accordion>
+  
+  <Accordion title="TypeScript errors">
+    If TypeScript can't find type definitions:
+    
+    1. Ensure `skipLibCheck` is not set to `true` in `tsconfig.json`
+    2. Verify you're using TypeScript 5.0+
+    3. Try restarting your IDE/TypeScript server
+  </Accordion>
+  
+  <Accordion title="Import syntax errors">
+    If you get import syntax errors:
+    
+    - For Node.js: Add `"type": "module"` to `package.json` or use `.mjs` extension
+    - For CommonJS: Use `require()` instead of `import`
+    - Check that your bundler supports ESM
+  </Accordion>
+  
+  <Accordion title="Version conflicts">
+    If you have dependency conflicts:
+    
+    ```bash
+    # Use force flag (npm)
+    npm install baburchi --force
+    
+    # Or legacy peer deps
+    npm install baburchi --legacy-peer-deps
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card
+    title="Quick Start Guide"
+    icon="rocket"
+    href="/quickstart"
+  >
+    Get up and running with your first example
+  </Card>
+  <Card
+    title="API Reference"
+    icon="book"
+    href="/api-reference"
+  >
+    Explore the complete API documentation
+  </Card>
+</CardGroup>

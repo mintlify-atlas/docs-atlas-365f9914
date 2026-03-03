@@ -1,0 +1,366 @@
+---
+title: Fuzzy Matching
+description: Multi-page fuzzy search with q-gram indexing and cross-page seam handling
+---
+
+## Overview
+
+Baburchi provides powerful fuzzy matching capabilities for finding text excerpts across multiple pages. It combines exact string matching with approximate (fuzzy) matching using q-gram indexing and bounded Levenshtein distance, making it ideal for searching OCR-processed documents.
+
+## Core Functions
+
+### findMatches
+
+Finds the single best matching page for each excerpt.
+
+```typescript
+import { findMatches } from 'baburchi';
+
+const pages = [
+  'هذا النص في الصفحة الأولى مع محتوى إضافي',
+  'النص الثاني يظهر هنا في الصفحة الثانية',
+  'الصفحة الثالثة تحتوي على نص مختلف'
+];
+
+const excerpts = [
+  'النص في الصفحة الأولى',
+  'النص الثاني يظهر',
+  'نص غير موجود'
+];
+
+const matches = findMatches(pages, excerpts);
+console.log(matches); // [0, 1, -1]
+```
+
+#### Parameters
+
+<ParamField path="pages" type="string[]" required>
+  Array of page texts to search within
+</ParamField>
+
+<ParamField path="excerpts" type="string[]" required>
+  Array of text excerpts to find
+</ParamField>
+
+<ParamField path="policy" type="MatchPolicy" optional>
+  Matching configuration options (see below)
+</ParamField>
+
+#### Returns
+
+Array of page indices (0-based) where each excerpt was found, or -1 if not found
+
+### findMatchesAll
+
+Finds all potential matches for each excerpt, ranked by quality.
+
+```typescript
+import { findMatchesAll } from 'baburchi';
+
+const pages = [
+  'النص الأول مع محتوى مشابه',
+  'محتوى مشابه في النص الثاني',
+  'النص الأول بصيغة مختلفة قليلاً'
+];
+
+const excerpts = ['النص الأول'];
+
+const allMatches = findMatchesAll(pages, excerpts);
+console.log(allMatches); // [[0, 2]] - exact match on page 0, fuzzy match on page 2
+```
+
+#### Returns
+
+Array where each element is an array of page indices ranked by match quality (exact matches first, then fuzzy matches by score)
+
+## Match Policy Configuration
+
+Fine-tune the matching algorithm with custom policies:
+
+```typescript
+interface MatchPolicy {
+  enableFuzzy?: boolean;           // Enable fuzzy matching (default: true)
+  maxEditAbs?: number;             // Max absolute edit distance (default: 3)
+  maxEditRel?: number;             // Max relative edit distance (default: 0.1)
+  q?: number;                      // Q-gram size for indexing (default: 4)
+  gramsPerExcerpt?: number;        // Q-grams to sample per excerpt (default: 5)
+  maxCandidatesPerExcerpt?: number; // Max candidates to evaluate (default: 40)
+  seamLen?: number;                // Cross-page seam length (default: 512)
+}
+```
+
+### Configuration Examples
+
+<Tabs>
+  <Tab title="Default Policy">
+    ```typescript
+    import { findMatches } from 'baburchi';
+
+    // Uses default policy - balanced for most use cases
+    const matches = findMatches(pages, excerpts);
+    ```
+  </Tab>
+
+  <Tab title="Strict Matching">
+    ```typescript
+    import { findMatches } from 'baburchi';
+
+    const strictPolicy = {
+      enableFuzzy: true,
+      maxEditAbs: 2,           // Allow fewer character differences
+      maxEditRel: 0.05,        // Allow only 5% character differences
+      q: 5,                    // Use 5-grams for better precision
+    };
+
+    const matches = findMatches(pages, excerpts, strictPolicy);
+    ```
+  </Tab>
+
+  <Tab title="Lenient Matching">
+    ```typescript
+    import { findMatches } from 'baburchi';
+
+    const lenientPolicy = {
+      enableFuzzy: true,
+      maxEditAbs: 6,           // Allow more character differences
+      maxEditRel: 0.3,         // Allow 30% character differences
+      q: 3,                    // Use 3-grams for broader matches
+      gramsPerExcerpt: 10,     // Sample more Q-grams
+      maxCandidatesPerExcerpt: 100
+    };
+
+    const matches = findMatches(pages, excerpts, lenientPolicy);
+    ```
+  </Tab>
+
+  <Tab title="Exact Only">
+    ```typescript
+    import { findMatches } from 'baburchi';
+
+    const exactOnlyPolicy = {
+      enableFuzzy: false,  // Disable fuzzy matching entirely
+    };
+
+    const matches = findMatches(pages, excerpts, exactOnlyPolicy);
+    ```
+  </Tab>
+</Tabs>
+
+## How It Works
+
+<Steps>
+  <Step title="Text Normalization">
+    All pages and excerpts are normalized using aggressive sanitization (removes diacritics, normalizes letters, keeps only Arabic letters and spaces).
+  </Step>
+  
+  <Step title="Exact Matching">
+    Uses Aho-Corasick algorithm for fast multi-pattern exact string matching across all pages.
+  </Step>
+  
+  <Step title="Q-gram Indexing">
+    If fuzzy matching is enabled, builds a q-gram index containing:
+    - All pages with their q-gram positions
+    - Cross-page seams (overlapping text at page boundaries)
+  </Step>
+  
+  <Step title="Candidate Generation">
+    For excerpts without exact matches:
+    - Extracts rare q-grams from the excerpt
+    - Uses q-gram index to find candidate positions
+    - Limits candidates based on policy settings
+  </Step>
+  
+  <Step title="Fuzzy Scoring">
+    Evaluates each candidate using bounded Levenshtein distance:
+    - Calculates edit distance within allowed bounds
+    - Compares against threshold (max of absolute and relative limits)
+    - Selects best match (lowest edit distance, earliest page on tie)
+  </Step>
+</Steps>
+
+## Advanced Features
+
+### Cross-Page Seam Handling
+
+The fuzzy matcher creates "seams" at page boundaries to handle excerpts that span across pages:
+
+```typescript
+import { findMatches } from 'baburchi';
+
+const pages = [
+  'This is the end of page',
+  'one continuing to page two'
+];
+
+const excerpts = ['end of page one continuing'];
+
+// The seam will catch this cross-page match
+const matches = findMatches(pages, excerpts, {
+  seamLen: 512  // Length of text to include from each page boundary
+});
+```
+
+<Accordion title="How Seams Work">
+  Seams are created by concatenating:
+  - Last `seamLen` characters from page N
+  - First `seamLen` characters from page N+1
+  
+  This allows the fuzzy matcher to find excerpts that were split across page boundaries during OCR processing.
+</Accordion>
+
+### Q-gram Optimization
+
+Q-grams are used to quickly identify candidate match locations:
+
+<CardGroup cols={2}>
+  <Card title="What are Q-grams?" icon="chart-scatter">
+    Substrings of length q. For "hello" with q=3:
+    - "hel"
+    - "ell"
+    - "llo"
+  </Card>
+  <Card title="Rare Q-gram Selection" icon="filter">
+    The algorithm selects the rarest q-grams from each excerpt to minimize false candidates while maximizing coverage.
+  </Card>
+</CardGroup>
+
+```typescript
+import { findMatches } from 'baburchi';
+
+const policy = {
+  q: 4,                    // Use 4-character q-grams
+  gramsPerExcerpt: 5,      // Sample 5 rare q-grams per excerpt
+  maxCandidatesPerExcerpt: 40  // Evaluate up to 40 candidates
+};
+
+const matches = findMatches(pages, excerpts, policy);
+```
+
+### Edit Distance Thresholds
+
+Two complementary thresholds control fuzzy matching strictness:
+
+<Tabs>
+  <Tab title="Absolute Threshold">
+    Maximum number of character edits allowed, regardless of excerpt length.
+
+    ```typescript
+    const policy = {
+      maxEditAbs: 3  // Allow up to 3 character differences
+    };
+
+    // "hello" can match "helo" (1 deletion)
+    // "hello" can match "hellloo" (2 insertions)
+    // "hello" cannot match "xyz" (5 edits)
+    ```
+  </Tab>
+
+  <Tab title="Relative Threshold">
+    Maximum edit distance as a proportion of excerpt length.
+
+    ```typescript
+    const policy = {
+      maxEditRel: 0.1  // Allow 10% character differences
+    };
+
+    // 10-char excerpt: up to 1 edit allowed
+    // 50-char excerpt: up to 5 edits allowed
+    // 100-char excerpt: up to 10 edits allowed
+    ```
+  </Tab>
+
+  <Tab title="Combined">
+    The actual threshold is the maximum of both:
+
+    ```typescript
+    const policy = {
+      maxEditAbs: 3,
+      maxEditRel: 0.1
+    };
+
+    // Short excerpt (20 chars): max(3, 2) = 3 edits
+    // Medium excerpt (40 chars): max(3, 4) = 4 edits
+    // Long excerpt (100 chars): max(3, 10) = 10 edits
+    ```
+  </Tab>
+</Tabs>
+
+## Match Ranking in findMatchesAll
+
+The `findMatchesAll` function returns all matches sorted by quality:
+
+<Steps>
+  <Step title="Exact Matches First">
+    All exact matches are returned first, sorted by page order.
+  </Step>
+  
+  <Step title="Fuzzy Matches Second">
+    Fuzzy matches follow, sorted by:
+    1. Match score (descending)
+    2. Page number (ascending) for ties
+  </Step>
+  
+  <Step title="Seam Deduplication">
+    Adjacent seam matches are collapsed to prevent duplicates from cross-page boundaries.
+  </Step>
+</Steps>
+
+```typescript
+import { findMatchesAll } from 'baburchi';
+
+const pages = [
+  'exact match here',
+  'similar text with small differences',
+  'exact match here too'
+];
+
+const results = findMatchesAll(pages, ['exact match here']);
+// Returns: [[0, 2, 1]]
+// Pages 0 and 2 are exact matches (returned first in page order)
+// Page 1 is a fuzzy match (returned last)
+```
+
+<Note>
+  All text is normalized using the "aggressive" sanitization preset before matching. This removes diacritics, normalizes letters, and keeps only Arabic letters and spaces.
+</Note>
+
+<Warning>
+  Very short excerpts (< 4 characters with default q=4) cannot use q-gram indexing and will only match exactly.
+</Warning>
+
+## Performance Considerations
+
+<CardGroup cols={2}>
+  <Card title="Exact Matching" icon="bolt">
+    O(total text length) using Aho-Corasick
+  </Card>
+  <Card title="Q-gram Indexing" icon="database">
+    O(total text length × q)
+  </Card>
+  <Card title="Candidate Evaluation" icon="gauge">
+    O(candidates × excerpt length × max edit distance)
+  </Card>
+  <Card title="Memory Usage" icon="memory">
+    Dominated by q-gram index size
+  </Card>
+</CardGroup>
+
+## Use Cases
+
+<AccordionGroup>
+  <Accordion title="Document Search">
+    Find where specific quotes or excerpts appear in a multi-page document, even with OCR errors.
+  </Accordion>
+
+  <Accordion title="Cross-Reference Validation">
+    Verify that citations or references point to the correct pages, tolerating minor OCR variations.
+  </Accordion>
+
+  <Accordion title="Content Deduplication">
+    Identify duplicate or near-duplicate content across multiple pages or documents.
+  </Accordion>
+
+  <Accordion title="Fragment Reconstruction">
+    Match fragmented text pieces back to their source pages, useful when OCR splits continuous text.
+  </Accordion>
+</AccordionGroup>

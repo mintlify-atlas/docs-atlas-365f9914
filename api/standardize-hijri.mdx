@@ -1,0 +1,293 @@
+---
+title: Hijri Date Standardization
+description: Specialized functions for standardizing Hijri date symbols commonly found in Arabic historical and religious texts
+---
+
+## standardizeHijriSymbol
+
+Standardizes standalone ه to هـ when following Arabic digits, ensuring proper Hijri date notation. This function handles OCR inconsistencies in Hijri date symbols.
+
+```typescript
+function standardizeHijriSymbol(text: string): string
+```
+
+### Parameters
+
+<ParamField path="text" type="string" required>
+  Input text to process that may contain Hijri date symbols
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="string">
+  Text with standardized Hijri symbols (ه → هـ after digits)
+</ResponseField>
+
+### How It Works
+
+The function applies the following transformation rules:
+
+1. **Identifies ه after digits**: Looks for the Ha character (ه) following Arabic-Indic digits (٠-٩) or Western digits (0-9)
+2. **Allows whitespace**: Permits any amount of whitespace between the digit and ه
+3. **Boundary detection**: Only replaces ه when followed by:
+   - Whitespace
+   - End of string
+   - Non-Arabic letters/digits (punctuation is allowed)
+4. **Adds tatweel**: Replaces standalone ه with هـ (Ha with tatweel)
+5. **Normalizes spacing**: Ensures single space between digit and هـ
+
+### Examples
+
+#### After Arabic-Indic Digits
+
+```typescript
+import { standardizeHijriSymbol } from 'baburchi';
+
+// Basic usage
+const text1 = standardizeHijriSymbol('سنة ١٤٤٥ ه');
+console.log(text1); // 'سنة ١٤٤٥ هـ'
+
+// No space between digit and ه
+const text2 = standardizeHijriSymbol('عام ٧٥٠ه');
+console.log(text2); // 'عام ٧٥٠ هـ'
+
+// Multiple occurrences
+const text3 = standardizeHijriSymbol('من ٦٢٠ ه إلى ٦٣٢ه');
+console.log(text3); // 'من ٦٢٠ هـ إلى ٦٣٢ هـ'
+```
+
+#### After Western Digits
+
+```typescript
+import { standardizeHijriSymbol } from 'baburchi';
+
+// Western numerals
+const text1 = standardizeHijriSymbol('في عام 1445 ه');
+console.log(text1); // 'في عام 1445 هـ'
+
+const text2 = standardizeHijriSymbol('توفي 632ه');
+console.log(text2); // 'توفي 632 هـ'
+```
+
+#### Preserving Non-Date Usage
+
+```typescript
+import { standardizeHijriSymbol } from 'baburchi';
+
+// Does not affect ه when part of other words
+const text1 = standardizeHijriSymbol('هذا كتاب');
+console.log(text1); // 'هذا كتاب' (unchanged)
+
+const text2 = standardizeHijriSymbol('الله');
+console.log(text2); // 'الله' (unchanged)
+```
+
+#### With Arabic Punctuation
+
+```typescript
+import { standardizeHijriSymbol } from 'baburchi';
+
+// Handles punctuation as boundary
+const text1 = standardizeHijriSymbol('سنة ١٤٤٥ ه.');
+console.log(text1); // 'سنة ١٤٤٥ هـ.'
+
+const text2 = standardizeHijriSymbol('(٦٣٢ه)');
+console.log(text2); // '(٦٣٢ هـ)'
+```
+
+## standardizeIntahaSymbol
+
+Standardizes standalone اه to اهـ when appearing as a whole word. This abbreviation is typically used in academic and historical texts to denote "After Hijrah".
+
+```typescript
+function standardizeIntahaSymbol(text: string): string
+```
+
+### Parameters
+
+<ParamField path="text" type="string" required>
+  Input text to process that may contain AH abbreviations
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="string">
+  Text with standardized AH symbols (اه → اهـ)
+</ResponseField>
+
+### How It Works
+
+The function applies the following transformation rules:
+
+1. **Word boundary detection**: Identifies اه as a standalone word
+2. **Preceding boundary**: Ensures اه is preceded by:
+   - Start of string
+   - Whitespace
+   - Non-Arabic characters
+3. **Following boundary**: Ensures اه is followed by:
+   - End of string
+   - Whitespace
+   - Non-Arabic characters
+4. **Adds tatweel**: Replaces standalone اه with اهـ (the constant `INTAHA_ACTUAL`)
+5. **Preserves context**: Does not modify اه when part of other words
+
+### Examples
+
+#### Standalone AH Abbreviation
+
+```typescript
+import { standardizeIntahaSymbol } from 'baburchi';
+
+// After year notation
+const text1 = standardizeIntahaSymbol('سنة 1445 اه');
+console.log(text1); // 'سنة 1445 اهـ'
+
+// As standalone reference
+const text2 = standardizeIntahaSymbol('في العام اه');
+console.log(text2); // 'في العام اهـ'
+```
+
+#### Preserving اه in Words
+
+```typescript
+import { standardizeIntahaSymbol } from 'baburchi';
+
+// Does not affect اه when part of other words
+const text1 = standardizeIntahaSymbol('الاهتمام بالتاريخ');
+console.log(text1); // 'الاهتمام بالتاريخ' (unchanged)
+
+const text2 = standardizeIntahaSymbol('ماهر');
+console.log(text2); // 'ماهر' (unchanged)
+```
+
+#### With Punctuation
+
+```typescript
+import { standardizeIntahaSymbol } from 'baburchi';
+
+// Handles punctuation boundaries
+const text1 = standardizeIntahaSymbol('(اه)');
+console.log(text1); // '(اهـ)'
+
+const text2 = standardizeIntahaSymbol('632 اه.');
+console.log(text2); // '632 اهـ.'
+```
+
+## Combined Standardization
+
+For comprehensive Hijri date standardization, combine both functions:
+
+```typescript
+import { standardizeHijriSymbol, standardizeIntahaSymbol } from 'baburchi';
+
+function standardizeAllHijriNotations(text: string): string {
+  return standardizeIntahaSymbol(standardizeHijriSymbol(text));
+}
+
+// Example with mixed notations
+const mixedText = 'وُلد سنة 570 ه وتوفي عام 632 اه';
+const standardized = standardizeAllHijriNotations(mixedText);
+console.log(standardized);
+// 'وُلد سنة 570 هـ وتوفي عام 632 اهـ'
+```
+
+## Use Cases
+
+### OCR Post-Processing
+
+Standardize Hijri dates in OCR-processed historical documents:
+
+```typescript
+import { standardizeHijriSymbol } from 'baburchi';
+
+const ocrLines = [
+  'ولد في عام 570 ه',
+  'توفي سنة 632ه',
+  'الهجرة النبوية في 622 ه'
+];
+
+const standardized = ocrLines.map(standardizeHijriSymbol);
+// [
+//   'ولد في عام 570 هـ',
+//   'توفي سنة 632 هـ',
+//   'الهجرة النبوية في 622 هـ'
+// ]
+```
+
+### Academic Text Processing
+
+```typescript
+import { standardizeIntahaSymbol } from 'baburchi';
+
+const academicText = `
+الخليفة عمر بن الخطاب (توفي 23 اه)
+الفتح الإسلامي لمصر (21 اه)
+`;
+
+const processed = standardizeIntahaSymbol(academicText);
+// Both instances of 'اه' become 'اهـ'
+```
+
+### Document Normalization Pipeline
+
+```typescript
+import { 
+  standardizeHijriSymbol, 
+  standardizeIntahaSymbol,
+  sanitizeArabic 
+} from 'baburchi';
+
+function normalizeArabicDocument(text: string): string {
+  // Step 1: Standardize Hijri symbols
+  let result = standardizeHijriSymbol(text);
+  result = standardizeIntahaSymbol(result);
+  
+  // Step 2: Apply sanitization
+  result = sanitizeArabic(result, 'light');
+  
+  return result;
+}
+
+const document = 'سنة 1445 ه وأيضا 632 اه   ';
+const normalized = normalizeArabicDocument(document);
+// 'سنة 1445 هـ وأيضا 632 اهـ'
+```
+
+## Pattern Details
+
+### standardizeHijriSymbol Pattern
+
+```regex
+/([0-9\u0660-\u0669])\s*ه(?=\s|$|[^\u0621-\u063A\u0641-\u064A\u0660-\u0669])/gu
+```
+
+- Captures digit (Western 0-9 or Arabic-Indic ٠-٩)
+- Allows optional whitespace
+- Matches standalone ه
+- Positive lookahead for boundary (whitespace, end, or non-Arabic-letter/digit)
+- Global and Unicode flags
+
+### standardizeIntahaSymbol Pattern
+
+```regex
+/(^|\s|[^\u0600-\u06FF])اه(?=\s|$|[^\u0600-\u06FF])/gu
+```
+
+- Requires word boundary before اه (start, whitespace, or non-Arabic)
+- Positive lookahead for boundary after (whitespace, end, or non-Arabic)
+- Global and Unicode flags
+
+## Constants
+
+### INTAHA_ACTUAL
+
+The standardized form of the AH abbreviation:
+
+```typescript
+export const INTAHA_ACTUAL = 'اهـ';
+```
+
+## See Also
+
+- [sanitizeArabic](/api/sanitize-arabic) - Comprehensive Arabic text sanitization
+- [removeHijriMarker option](/api/sanitize-arabic#custom-options) - Remove Hijri markers during sanitization

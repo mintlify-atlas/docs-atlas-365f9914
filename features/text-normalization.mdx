@@ -1,0 +1,465 @@
+---
+title: Text Normalization
+description: Ultra-fast Arabic text sanitization for search, indexing, and display
+---
+
+## Overview
+
+Baburchi provides a high-performance Arabic text sanitizer optimized for OCR post-processing. The `sanitizeArabic` function offers configurable normalization presets and custom options for search indexing, display cleanup, and aggressive text normalization.
+
+## Quick Start
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Light cleanup for display
+const displayText = sanitizeArabic('  مرحبا\u200C\u200D   بالعالم  ', 'light');
+// → 'مرحبا بالعالم'
+
+// Search-optimized normalization
+const searchText = sanitizeArabic('اَلسَّلَامُ عَلَيْكُمْ', 'search');
+// → 'السلام عليكم'
+
+// Aggressive indexing (letters + spaces only)
+const indexText = sanitizeArabic('اَلسَّلَامُ 1435/3/29 هـ — www', 'aggressive');
+// → 'السلام هـ'
+```
+
+## Built-in Presets
+
+Baburchi includes three carefully designed presets:
+
+<Tabs>
+  <Tab title="Light">
+    **Best for**: Display cleanup and basic formatting
+
+    ```typescript
+    sanitizeArabic(text, 'light');
+    ```
+
+    **Operations**:
+    - ✅ NFC normalization (fast path)
+    - ✅ Strip zero-width characters
+    - ✅ Collapse whitespace
+    - ✅ Trim leading/trailing spaces
+    - ❌ Preserves diacritics
+    - ❌ Preserves tatweel
+    - ❌ Preserves all letter variants
+  </Tab>
+
+  <Tab title="Search">
+    **Best for**: Search queries and tolerant matching
+
+    ```typescript
+    sanitizeArabic(text, 'search');
+    ```
+
+    **Operations**:
+    - ✅ All from Light preset
+    - ✅ Remove diacritics (tashkīl)
+    - ✅ Remove tatweel (ـ)
+    - ✅ Normalize Alif variants → ا
+    - ✅ Replace ى → ي
+    - ✅ Remove Hijri date markers
+    - ✅ Strip footnote references
+    - ❌ Preserves ة (ta marbutah)
+    - ❌ Preserves Latin/digits/symbols
+  </Tab>
+
+  <Tab title="Aggressive">
+    **Best for**: Full-text search indexing
+
+    ```typescript
+    sanitizeArabic(text, 'aggressive');
+    ```
+
+    **Operations**:
+    - ✅ All from Search preset
+    - ✅ Replace ة → ه
+    - ✅ Strip Latin letters and digits
+    - ✅ Strip symbols and noise
+    - ✅ Keep only Arabic letters + spaces
+    - ✅ Remove all non-letter content
+  </Tab>
+</Tabs>
+
+## Custom Configuration
+
+Create custom normalization rules by combining a base preset with specific options:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Start from 'none' base - apply only what you specify
+const tatweelOnly = sanitizeArabic('أبـــتِـــكَةُ', {
+  base: 'none',
+  stripTatweel: true
+});
+// → 'أبتِكَةُ'
+
+// Extend 'light' preset with custom options
+const custom = sanitizeArabic(text, {
+  base: 'light',
+  stripDiacritics: true,
+  normalizeAlif: true
+});
+```
+
+### Available Options
+
+<ParamField path="base" type="'none' | 'light' | 'search' | 'aggressive'" default="light">
+  Base preset to merge over. Use `'none'` to apply only the options you specify.
+</ParamField>
+
+<ParamField path="nfc" type="boolean" default="true">
+  Apply NFC normalization for canonical compositions (fast path for Arabic). Does **not** remove diacritics.
+</ParamField>
+
+<ParamField path="stripZeroWidth" type="boolean" default="true">
+  Remove zero-width characters (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+FEFF).
+</ParamField>
+
+<ParamField path="zeroWidthToSpace" type="boolean" default="false">
+  Replace zero-width characters with spaces instead of removing them.
+</ParamField>
+
+<ParamField path="stripDiacritics" type="boolean" default="false">
+  Remove Arabic diacritics (tashkīl). Enabled in 'search' and 'aggressive' presets.
+</ParamField>
+
+<ParamField path="stripFootnotes" type="boolean" default="false">
+  Remove footnote references like `(١)` or `(¬١٢٣)`. Enabled in 'search' and 'aggressive' presets.
+</ParamField>
+
+<ParamField path="stripTatweel" type="boolean | 'safe' | 'all'" default="false">
+  Remove tatweel (ـ):
+  - `false`: Keep all tatweel
+  - `true` or `'safe'`: Remove tatweel except after digits or ه (for dates/markers)
+  - `'all'`: Remove all tatweel
+  
+  Default: `'all'` in 'search'/'aggressive', `false` in 'light'
+</ParamField>
+
+<ParamField path="normalizeAlif" type="boolean" default="false">
+  Normalize آ/أ/إ → ا. Enabled in 'search' and 'aggressive' presets.
+</ParamField>
+
+<ParamField path="replaceAlifMaqsurah" type="boolean" default="false">
+  Replace ى → ي. Enabled in 'search' and 'aggressive' presets.
+</ParamField>
+
+<ParamField path="replaceTaMarbutahWithHa" type="boolean" default="false">
+  Replace ة → ه (lossy). Enabled only in 'aggressive' preset.
+</ParamField>
+
+<ParamField path="stripLatinAndSymbols" type="boolean" default="false">
+  Replace Latin letters, digits, and common OCR noise with spaces. Enabled in 'aggressive' preset.
+</ParamField>
+
+<ParamField path="lettersAndSpacesOnly" type="boolean" default="false">
+  Keep only Arabic letters and spaces. Great for FTS. Enabled in 'aggressive' preset.
+</ParamField>
+
+<ParamField path="keepOnlyArabicLetters" type="boolean" default="false">
+  Keep only Arabic letters (no whitespace). Use for compact keys, not FTS.
+</ParamField>
+
+<ParamField path="collapseWhitespace" type="boolean" default="true">
+  Collapse runs of whitespace to a single space.
+</ParamField>
+
+<ParamField path="trim" type="boolean" default="true">
+  Trim leading and trailing whitespace.
+</ParamField>
+
+<ParamField path="removeHijriMarker" type="boolean" default="false">
+  Remove Hijri date marker ("هـ" or bare "ه") following date tokens. Enabled in 'search' and 'aggressive' presets.
+</ParamField>
+
+## Usage Examples
+
+<AccordionGroup>
+  <Accordion title="Display Cleanup">
+    Remove invisible characters and normalize spacing for user-facing display:
+
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+
+    const messy = '  السلام\u200B\u200C  عليكم   ورحمة   الله  ';
+    const clean = sanitizeArabic(messy, 'light');
+    console.log(clean); // 'السلام عليكم ورحمة الله'
+    ```
+  </Accordion>
+
+  <Accordion title="Search Query Normalization">
+    Normalize search queries to match variations in user input:
+
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+
+    const query = 'مُحَمَّدٌ';
+    const normalized = sanitizeArabic(query, 'search');
+    console.log(normalized); // 'محمد'
+
+    // Now matches documents with:
+    // - محمد (no diacritics)
+    // - مُحَمَّد (different diacritics)
+    // - مـحـمـد (with tatweel)
+    ```
+  </Accordion>
+
+  <Accordion title="Full-Text Search Indexing">
+    Create clean, normalized text for search indexes:
+
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+
+    const document = 'فِي سَنَةِ ١٤٣٥ هـ كَانَ... (١) انظر المصدر';
+    const indexed = sanitizeArabic(document, 'aggressive');
+    console.log(indexed); // 'في سنه كان انظر المصدر'
+
+    // Removed:
+    // - Diacritics (َ ِ َ ُ)
+    // - Hijri marker and date (١٤٣٥ هـ)
+    // - Footnote reference (١)
+    // - Ta marbutah → Ha (ةِ → ه)
+    ```
+  </Accordion>
+
+  <Accordion title="Tatweel Handling">
+    Control how decorative stretching is handled:
+
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+
+    const decorated = 'أبـــتـــكـــةُ في 1435 هـ';
+
+    // Remove all tatweel
+    const all = sanitizeArabic(decorated, { 
+      base: 'none', 
+      stripTatweel: 'all' 
+    });
+    console.log(all); // 'أبتكةُ في 1435 ه'
+
+    // Safe mode: preserve after digits/ه
+    const safe = sanitizeArabic(decorated, { 
+      base: 'none', 
+      stripTatweel: 'safe' 
+    });
+    console.log(safe); // 'أبتكةُ في 1435 هـ'
+    ```
+  </Accordion>
+
+  <Accordion title="Zero-Width Character Handling">
+    Deal with invisible formatting characters:
+
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+
+    const text = 'يَخْلُوَ ‏. ‏ قَالَ غَرِيبٌ ‏. ‏';
+
+    // Remove zero-width
+    const removed = sanitizeArabic(text, 'light');
+    console.log(removed); // 'يَخْلُوَ. قَالَ غَرِيبٌ.'
+
+    // Replace with spaces
+    const spaced = sanitizeArabic(text, {
+      base: 'none',
+      stripZeroWidth: true,
+      zeroWidthToSpace: true
+    });
+    console.log(spaced); // 'يَخْلُوَ  .   قَالَ غَرِيبٌ  .  '
+    ```
+  </Accordion>
+
+  <Accordion title="Custom Letter Normalization">
+    Create a custom preset for specific normalization needs:
+
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+
+    const custom = {
+      base: 'light' as const,
+      normalizeAlif: true,      // آ/أ/إ → ا
+      replaceAlifMaqsurah: true, // ى → ي
+      stripDiacritics: true,
+      // Keep ta marbutah distinct
+      replaceTaMarbutahWithHa: false
+    };
+
+    const text = 'إِنَّ الْحَكِيمَةَ تَرَى';
+    const normalized = sanitizeArabic(text, custom);
+    console.log(normalized); // 'ان الحكيمة تري'
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Batch Processing
+
+Process multiple strings efficiently by passing an array:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Single string
+const single = sanitizeArabic('text', 'search');
+
+// Batch processing (optimized)
+const texts = ['text1', 'text2', 'text3'];
+const results = sanitizeArabic(texts, 'search');
+// Options resolved once, applied to all strings
+```
+
+<Note>
+  Batch processing resolves options only once and reuses them for all strings, providing significant performance gains over calling the function in a loop.
+</Note>
+
+## Factory Pattern
+
+Pre-compile sanitization options for maximum performance:
+
+```typescript
+import { createArabicSanitizer } from 'baburchi';
+
+// Create reusable sanitizer
+const sanitizeSearch = createArabicSanitizer('search');
+
+// Use in map/filter/reduce
+const normalized = documents.map(sanitizeSearch);
+
+// Or with custom options
+const customSanitizer = createArabicSanitizer({
+  base: 'light',
+  stripDiacritics: true,
+  normalizeAlif: true
+});
+
+const results = texts.map(customSanitizer);
+```
+
+## Performance Characteristics
+
+<CardGroup cols={2}>
+  <Card title="Single-Pass" icon="bolt">
+    All transformations applied in one pass through the text
+  </Card>
+  <Card title="Zero-Copy" icon="memory">
+    Reuses shared buffer to minimize allocations
+  </Card>
+  <Card title="Fast NFC" icon="gauge">
+    Optimized fast-path for Arabic canonical compositions
+  </Card>
+  <Card title="Batch Optimized" icon="layer-group">
+    Options resolved once for array input
+  </Card>
+</CardGroup>
+
+## Understanding NFC Normalization
+
+The sanitizer implements a **fast-path NFC normalization** specifically for Arabic:
+
+<Warning>
+  NFC normalization does **not** remove diacritics. It canonicalizes equivalent character sequences. Use `stripDiacritics` to remove tashkīl.
+</Warning>
+
+**Key Arabic compositions handled**:
+- ا + ◌ٓ (U+0653) → آ (Alif with madda)
+- ا + ◌ٔ (U+0654) → أ (Alif with hamza above)
+- ا + ◌ٕ (U+0655) → إ (Alif with hamza below)
+- و + ◌ٔ (U+0654) → ؤ (Waw with hamza)
+- ي + ◌ٔ (U+0654) → ئ (Yeh with hamza)
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// NFC combines decomposed characters
+const decomposed = 'ا\u0653'; // ا + madda mark
+const composed = sanitizeArabic(decomposed, { base: 'none', nfc: true });
+console.log(composed); // 'آ'
+
+// But doesn't remove diacritics
+const withDiacritics = 'مُحَمَّد';
+const nfcOnly = sanitizeArabic(withDiacritics, { base: 'none', nfc: true });
+console.log(nfcOnly); // 'مُحَمَّد' (unchanged)
+
+// Use stripDiacritics for that
+const noDiacritics = sanitizeArabic(withDiacritics, { 
+  base: 'none', 
+  nfc: true, 
+  stripDiacritics: true 
+});
+console.log(noDiacritics); // 'محمد'
+```
+
+## Common Patterns
+
+<Tabs>
+  <Tab title="Database Storage">
+    ```typescript
+    // Store original with diacritics
+    const original = 'مُحَمَّدٌ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ';
+
+    // Create search index
+    const searchable = sanitizeArabic(original, 'aggressive');
+    
+    await db.insert({
+      text: original,
+      searchIndex: searchable
+    });
+    ```
+  </Tab>
+
+  <Tab title="Query Matching">
+    ```typescript
+    import { sanitizeArabic } from 'baburchi';
+
+    const normalizeQuery = createArabicSanitizer('search');
+    const normalizeDoc = createArabicSanitizer('aggressive');
+
+    function search(query: string, documents: string[]) {
+      const normQuery = normalizeQuery(query);
+      
+      return documents.filter(doc => {
+        const normDoc = normalizeDoc(doc);
+        return normDoc.includes(normQuery);
+      });
+    }
+    ```
+  </Tab>
+
+  <Tab title="OCR Cleanup Pipeline">
+    ```typescript
+    import { sanitizeArabic, isArabicTextNoise } from 'baburchi';
+
+    function cleanOCROutput(text: string): string {
+      // Remove noise lines
+      const lines = text.split('\n')
+        .filter(line => !isArabicTextNoise(line));
+      
+      // Normalize each line
+      const normalized = lines.map(line => 
+        sanitizeArabic(line, 'light')
+      );
+      
+      return normalized.join('\n');
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## TypeScript Support
+
+Full type definitions with preset and option types:
+
+```typescript
+import type { SanitizeOptions, SanitizePreset } from 'baburchi';
+
+const preset: SanitizePreset = 'search';
+
+const options: SanitizeOptions = {
+  base: 'light',
+  stripDiacritics: true,
+  normalizeAlif: true,
+  stripTatweel: 'safe'
+};
+```

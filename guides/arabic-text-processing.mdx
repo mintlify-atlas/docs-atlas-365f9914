@@ -1,0 +1,465 @@
+---
+title: 'Arabic Text Processing'
+description: 'Master Arabic text sanitization, normalization, and processing with Baburchi for OCR cleanup and search optimization'
+---
+
+## Overview
+
+Baburchi provides ultra-fast Arabic text sanitization designed specifically for OCR post-processing, search indexing, and display normalization. The `sanitizeArabic` function offers three presets and extensive customization options for handling Arabic text complexities.
+
+## Quick Start
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Light cleanup for display
+const display = sanitizeArabic('  مرحبا\u200C\u200D   بالعالم  ', 'light');
+console.log(display); // 'مرحبا بالعالم'
+
+// Search-optimized normalization
+const search = sanitizeArabic('اَلسَّلَامُ عَلَيْكُمْ', 'search');
+console.log(search); // 'السلام عليكم'
+
+// Aggressive indexing (letters + spaces only)
+const index = sanitizeArabic('اَلسَّلَامُ 1435/3/29 هـ — www', 'aggressive');
+console.log(index); // 'السلام'
+```
+
+## Sanitization Presets
+
+### Light Preset
+
+Ideal for display purposes with minimal transformations.
+
+<CodeGroup>
+```typescript Display Cleanup
+import { sanitizeArabic } from 'baburchi';
+
+const input = '  مرحبا\u200C\u200D   بالعالم  ';
+const result = sanitizeArabic(input, 'light');
+// Result: 'مرحبا بالعالم'
+```
+</CodeGroup>
+
+**Features:**
+- NFC normalization (Arabic fast-path)
+- Strips zero-width characters (U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+FEFF)
+- Collapses whitespace
+- Trims leading/trailing spaces
+
+<Note>
+The `light` preset preserves diacritics, tatweel marks, and all Arabic character variants. It's perfect for displaying text to users while cleaning up OCR artifacts.
+</Note>
+
+### Search Preset
+
+Optimized for tolerant search and matching operations.
+
+<CodeGroup>
+```typescript Search Normalization
+import { sanitizeArabic } from 'baburchi';
+
+const input = 'اَلسَّلَامُ عَلَيْكُمْ';
+const result = sanitizeArabic(input, 'search');
+// Result: 'السلام عليكم'
+```
+
+```typescript With Tatweel
+const decorated = 'أبـــتِـــكَةُ';
+const clean = sanitizeArabic(decorated, 'search');
+// Result: 'أبتِكَةُ'
+```
+</CodeGroup>
+
+**Features:**
+- All features from `light` preset
+- Removes diacritics (tashkīl)
+- Removes tatweel (ـ)
+- Normalizes Alif variants (آ/أ/إ → ا)
+- Converts Alif Maqsurah (ى → ي)
+- Removes Hijri date markers (هـ)
+- Strips footnote references
+
+<Tip>
+Use the `search` preset when implementing fuzzy search, autocomplete, or text matching features. It significantly improves match rates across different text sources.
+</Tip>
+
+### Aggressive Preset
+
+Designed for full-text search indexing with maximum normalization.
+
+<CodeGroup>
+```typescript FTS Indexing
+import { sanitizeArabic } from 'baburchi';
+
+const input = 'اَلسَّلَامُ 1435/3/29 هـ — www';
+const result = sanitizeArabic(input, 'aggressive');
+// Result: 'السلام'
+```
+
+```typescript Letters and Spaces Only
+const mixed = 'السلامُ عليكم، 2024/05/01!';
+const indexed = sanitizeArabic(mixed, 'aggressive');
+// Result: 'السلام عليكم'
+```
+</CodeGroup>
+
+**Features:**
+- All features from `search` preset
+- Keeps only Arabic letters and spaces
+- Removes Latin characters, digits, punctuation
+- Converts Ta Marbutah (ة → ه)
+- Strips all non-Arabic symbols
+
+<Warning>
+The `aggressive` preset is lossy and should only be used for search indexing, not for display or storage of the original text.
+</Warning>
+
+## Custom Options
+
+### Building Custom Configurations
+
+Overlay any preset with custom options:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Start from 'light' and add tatweel removal
+const result = sanitizeArabic('أبـــتِـــكَةُ', {
+    base: 'light',
+    stripTatweel: true
+});
+// Result: 'أبتِكَةُ' (diacritics preserved)
+```
+
+### Using 'none' Base
+
+Apply only specific transformations:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Only remove tatweel, nothing else
+const result = sanitizeArabic('أبـــتِـــكَةُ', {
+    base: 'none',
+    stripTatweel: true
+});
+// Result: 'أبتِكَةُ'
+```
+
+<Note>
+When `base: 'none'` is specified, **only** the options you explicitly set will be applied. This gives you complete control over the sanitization pipeline.
+</Note>
+
+## Advanced Features
+
+### Safe Tatweel Removal
+
+Preserve tatweel after digits or 'ه' for dates and list markers:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Safe mode preserves tatweel in specific contexts
+const listItem = '3 ـ البند الأول';
+const result = sanitizeArabic(listItem, {
+    stripTatweel: 'safe'
+});
+// Result: '3 ـ البند الأول' (tatweel preserved after digit)
+
+// All mode removes all tatweel
+const allMode = sanitizeArabic(listItem, {
+    stripTatweel: 'all'
+});
+// Result: '3 البند الأول'
+```
+
+<Steps>
+
+<Step title="Understand the modes">
+- `false`: Keep all tatweel marks
+- `'safe'`: Remove tatweel except after digits or 'ه'
+- `'all'`: Remove all tatweel marks
+- `true`: Treated as `'safe'` for convenience
+</Step>
+
+<Step title="Choose based on content type">
+Use `'safe'` for documents with numbered lists, dates, or section markers. Use `'all'` for search indexing where tatweel is decorative.
+</Step>
+
+</Steps>
+
+### Zero-Width Character Handling
+
+Convert zero-width characters to spaces instead of removing:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+const input = 'يَخْلُوَ ‏. ‏ قَالَ غَرِيبٌ ‏. ‏';
+const result = sanitizeArabic(input, {
+    base: 'none',
+    stripZeroWidth: true,
+    zeroWidthToSpace: true
+});
+// Result: 'يَخْلُوَ  .   قَالَ غَرِيبٌ  .  '
+```
+
+### Hijri Date Marker Removal
+
+Automatically remove Hijri markers (هـ) after dates:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+const date1 = 'سنة ١٤٤٥ هـ';
+const result1 = sanitizeArabic(date1, 'search');
+// Result: 'سنة ١٤٤٥'
+
+const date2 = 'في عام 1445 هـ';
+const result2 = sanitizeArabic(date2, 'search');
+// Result: 'في عام 1445'
+```
+
+<Tip>
+The `removeHijriMarker` option is enabled by default in `search` and `aggressive` presets, making it easier to normalize historical texts and references.
+</Tip>
+
+## Batch Processing
+
+### Optimized Array Processing
+
+Process multiple strings efficiently by passing an array:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+const texts = [
+    'اَلسَّلَامُ عَلَيْكُمْ',
+    'أبـــتِـــكَةُ',
+    'مرحبا بالعالم'
+];
+
+const results = sanitizeArabic(texts, 'search');
+// Results: ['السلام عليكم', 'أبتِكَةُ', 'مرحبا بالعالم']
+```
+
+<Note>
+Batch processing resolves options once and applies them to all strings, providing significant performance gains over calling the function in a loop.
+</Note>
+
+### Factory Pattern
+
+Pre-resolve options for maximum performance:
+
+```typescript
+import { createArabicSanitizer } from 'baburchi';
+
+const sanitizeForSearch = createArabicSanitizer('search');
+
+const texts = ['اَلسَّلَامُ', 'أبـــتِـــكَةُ', 'مرحبا'];
+const results = texts.map(sanitizeForSearch);
+// Results: ['السلام', 'أبتِكَةُ', 'مرحبا']
+```
+
+<CodeGroup>
+```typescript Factory with Custom Options
+import { createArabicSanitizer } from 'baburchi';
+
+const sanitize = createArabicSanitizer({
+    base: 'search',
+    replaceTaMarbutahWithHa: true
+});
+
+const result = sanitize('مدرسة جميلة');
+// Result: 'مدرسه جميله'
+```
+
+```typescript Reusable Sanitizer
+import { createArabicSanitizer } from 'baburchi';
+
+// Create once, use many times
+const sanitize = createArabicSanitizer('aggressive');
+
+// Use in data processing pipeline
+const processDocument = (doc) => ({
+    ...doc,
+    title: sanitize(doc.title),
+    content: sanitize(doc.content),
+    tags: doc.tags.map(sanitize)
+});
+```
+</CodeGroup>
+
+## NFC Normalization
+
+### Fast-Path Arabic NFC
+
+Baburchi implements a high-performance NFC subset for Arabic text:
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// Combining marks are canonicalized
+const withCombining = 'ا\u0653'; // ا + combining madda
+const result = sanitizeArabic(withCombining, 'light');
+// Result: 'آ' (single character)
+```
+
+**Supported Compositions:**
+- `ا + ◌ٓ (U+0653) → آ` (Alif with Madda)
+- `ا + ◌ٔ (U+0654) → أ` (Alif with Hamza Above)
+- `ا + ◌ٕ (U+0655) → إ` (Alif with Hamza Below)
+- `و + ◌ٔ (U+0654) → ؤ` (Waw with Hamza Above)
+- `ي + ◌ٔ (U+0654) → ئ` (Yeh with Hamza Above)
+
+<Warning>
+NFC normalization does **not** remove diacritics. It canonicalizes equivalent character sequences. Use `stripDiacritics: true` to remove tashkīl.
+</Warning>
+
+## Complete Options Reference
+
+<ParamField path="base" type="'light' | 'search' | 'aggressive' | 'none'" default="'light'">
+  Base preset to merge over. Use `'none'` to apply only specified options.
+</ParamField>
+
+<ParamField path="nfc" type="boolean" default="true">
+  Apply NFC normalization using Arabic fast-path for canonical compositions.
+</ParamField>
+
+<ParamField path="stripZeroWidth" type="boolean" default="true">
+  Strip zero-width control characters (U+200B–U+200F, U+202A–U+202E, etc.).
+</ParamField>
+
+<ParamField path="zeroWidthToSpace" type="boolean" default="false">
+  Replace zero-width characters with spaces instead of removing them.
+</ParamField>
+
+<ParamField path="stripDiacritics" type="boolean" default="false (light) | true (search/aggressive)">
+  Remove Arabic diacritics (tashkīl, harakāt).
+</ParamField>
+
+<ParamField path="stripFootnotes" type="boolean" default="false (light) | true (search/aggressive)">
+  Remove footnote references like `(١)`, `(٢)`, etc.
+</ParamField>
+
+<ParamField path="stripTatweel" type="boolean | 'safe' | 'all'" default="false (light) | 'all' (search/aggressive)">
+  Control tatweel removal. `true` is treated as `'safe'`.
+</ParamField>
+
+<ParamField path="normalizeAlif" type="boolean" default="false (light) | true (search/aggressive)">
+  Normalize Alif variants (آ/أ/إ/ٱ → ا).
+</ParamField>
+
+<ParamField path="replaceAlifMaqsurah" type="boolean" default="false (light) | true (search/aggressive)">
+  Replace Alif Maqsurah with Yeh (ى → ي).
+</ParamField>
+
+<ParamField path="replaceTaMarbutahWithHa" type="boolean" default="false (light/search) | true (aggressive)">
+  Replace Ta Marbutah with Ha (ة → ه). Lossy transformation.
+</ParamField>
+
+<ParamField path="stripLatinAndSymbols" type="boolean" default="false (light/search) | true (aggressive)">
+  Strip Latin letters, digits, and common OCR noise, replacing with spaces.
+</ParamField>
+
+<ParamField path="lettersAndSpacesOnly" type="boolean" default="false (light/search) | true (aggressive)">
+  Keep only Arabic letters and spaces. Great for full-text search.
+</ParamField>
+
+<ParamField path="keepOnlyArabicLetters" type="boolean" default="false">
+  Keep only Arabic letters (no whitespace). Use for compact keys.
+</ParamField>
+
+<ParamField path="collapseWhitespace" type="boolean" default="true">
+  Collapse runs of whitespace to a single space.
+</ParamField>
+
+<ParamField path="trim" type="boolean" default="true">
+  Trim leading and trailing whitespace.
+</ParamField>
+
+<ParamField path="removeHijriMarker" type="boolean" default="false (light) | true (search/aggressive)">
+  Remove Hijri date marker (هـ) when it follows date-like tokens.
+</ParamField>
+
+## Performance Considerations
+
+<Steps>
+
+<Step title="Use presets when possible">
+Presets are optimized for common use cases and avoid unnecessary processing.
+</Step>
+
+<Step title="Batch process arrays">
+Pass an array of strings instead of calling the function in a loop for better performance.
+</Step>
+
+<Step title="Create factories for repeated use">
+Use `createArabicSanitizer()` to pre-resolve options when processing many texts with the same configuration.
+</Step>
+
+<Step title="Choose the right preset">
+Don't use `aggressive` if `search` suffices. More transformations mean more processing time.
+</Step>
+
+</Steps>
+
+<Tip>
+Baburchi uses optimized single-pass character transformation and avoids allocations on the hot path, making it suitable for high-throughput scenarios.
+</Tip>
+
+## Common Use Cases
+
+### OCR Post-Processing
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+const ocrOutput = '  مرحبا\u200C\u200D   بالعالم  ';
+const cleaned = sanitizeArabic(ocrOutput, 'light');
+// Display-ready text: 'مرحبا بالعالم'
+```
+
+### Search Index Building
+
+```typescript
+import { createArabicSanitizer } from 'baburchi';
+
+const indexSanitizer = createArabicSanitizer('aggressive');
+
+const documents = [
+    { id: 1, text: 'اَلسَّلَامُ عَلَيْكُمْ' },
+    { id: 2, text: 'مرحبا بالعالم 2024' }
+];
+
+const indexed = documents.map(doc => ({
+    id: doc.id,
+    searchable: indexSanitizer(doc.text)
+}));
+```
+
+### Query Normalization
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+const normalizeQuery = (query: string) => {
+    return sanitizeArabic(query, 'search');
+};
+
+const userQuery = 'اَلسَّلَامُ';
+const normalized = normalizeQuery(userQuery);
+// Result: 'السلام'
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="OCR Post-Processing" icon="wand-magic-sparkles" href="/guides/ocr-post-processing">
+    Learn advanced techniques for cleaning OCR output
+  </Card>
+  <Card title="Fuzzy Text Matching" icon="magnifying-glass" href="/api/find-matches">
+    Implement tolerant search with hybrid matching
+  </Card>
+</CardGroup>

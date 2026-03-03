@@ -1,0 +1,479 @@
+---
+title: 'OCR Post-Processing'
+description: 'Advanced techniques for correcting OCR errors in Arabic text using sequence alignment and typo correction'
+---
+
+## Overview
+
+Baburchi uses the **Needleman-Wunsch global sequence alignment algorithm** to intelligently correct OCR typos by comparing two versions of the same text. This is particularly powerful for handling religious symbols, diacritics, and Arabic text peculiarities.
+
+## How It Works
+
+The typo correction pipeline follows these steps:
+
+<Steps>
+
+<Step title="Tokenization">
+Text is split into tokens while preserving special symbols like `ﷺ`, `﷽`, and `ﷻ`.
+</Step>
+
+<Step title="Normalization">
+Arabic text is normalized by removing diacritics and tatweel marks for comparison.
+</Step>
+
+<Step title="Alignment">
+Tokens are aligned using dynamic programming with custom scoring:
+- **Perfect Match** (+2): Identical tokens after normalization
+- **Soft Match** (+1): High similarity or contains typo symbols
+- **Mismatch** (-2): Dissimilar tokens
+- **Gap Penalty** (-1): Insertion or deletion
+</Step>
+
+<Step title="Selection">
+Best tokens are selected based on similarity scores and special heuristics.
+</Step>
+
+<Step title="Post-processing">
+Duplicates are removed and footnotes are fused to create the final corrected text.
+</Step>
+
+</Steps>
+
+## Quick Start
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const ocrText = 'محمد صلى الله عليه وسلم رسول الله';
+const reference = 'محمد ﷺ رسول الله';
+const typoSymbols = ['ﷺ', '﷽', 'ﷻ'];
+
+const corrected = fixTypo(ocrText, reference, { typoSymbols });
+console.log(corrected);
+// Output: 'محمد صلى الله عليه ﷺ رسول الله'
+```
+
+<Note>
+The algorithm preserves the original text's diacritics and variations while intelligently inserting special symbols from the reference text.
+</Note>
+
+## Handling Religious Symbols
+
+### Common Symbols
+
+OCR often expands religious symbols into their full text equivalents:
+
+- `ﷺ` (U+FDFA) - "صلى الله عليه وسلم" (peace be upon him)
+- `﷽` (U+FDFB) - "بسم الله الرحمن الرحيم" (In the name of Allah)
+- `ﷻ` (U+FDFB) - "جل جلاله" (may His glory be glorified)
+
+### Example: Peace Be Upon Him Symbol
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+// OCR expanded the ﷺ symbol into full text
+const ocrText = 'محمد صلى الله عليه وسلم خير الأنام';
+const referenceText = 'محمد ﷺ خير الأنام';
+
+const result = fixTypo(ocrText, referenceText, {
+    typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+    similarityThreshold: 0.7
+});
+
+console.log(result);
+// Output: 'محمد صلى الله عليه ﷺ خير الأنام'
+```
+
+<Tip>
+The algorithm identifies where the symbol should be inserted and preserves the expanded text, giving you the best of both worlds.
+</Tip>
+
+### Example: Multiple Symbols
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const ocrText = 'بسم الله الرحمن الرحيم الله جل جلاله';
+const referenceText = 'بسم ﷽ الله ﷻ';
+
+const result = fixTypo(ocrText, referenceText, {
+    typoSymbols: ['﷽', 'ﷻ']
+});
+
+console.log(result);
+// Output: 'بسم الله الرحمن ﷽ الله جل ﷻ'
+```
+
+## Customizing Similarity Thresholds
+
+### Similarity Threshold
+
+Controls when to use the original token vs. the corrected token:
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const original = 'النص الأصلي مع أخطاء إملائية';
+const reference = 'النص الصحيح مع تصحيحات';
+
+// Strict alignment (default: 0.6)
+const strict = fixTypo(original, reference, {
+    typoSymbols: ['ﷺ'],
+    similarityThreshold: 0.8
+});
+
+// Lenient alignment
+const lenient = fixTypo(original, reference, {
+    typoSymbols: ['ﷺ'],
+    similarityThreshold: 0.3
+});
+```
+
+<ParamField path="similarityThreshold" type="number" default="0.6">
+  Threshold for token alignment (0.0 to 1.0). Higher values prefer original tokens; lower values prefer reference tokens.
+</ParamField>
+
+### High Similarity Threshold
+
+Controls duplicate detection in post-processing:
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const result = fixTypo(original, reference, {
+    typoSymbols: ['ﷺ'],
+    similarityThreshold: 0.6,
+    highSimilarityThreshold: 0.95  // Very strict duplicate detection
+});
+```
+
+<ParamField path="highSimilarityThreshold" type="number" default="0.8">
+  Threshold for duplicate detection (0.0 to 1.0). Tokens above this threshold are considered duplicates, and the shorter version is kept.
+</ParamField>
+
+<Warning>
+Setting `highSimilarityThreshold` too low may incorrectly merge distinct tokens. Setting it too high may leave duplicates in the output.
+</Warning>
+
+## Advanced Usage
+
+### Full Configuration Control
+
+Use `processTextAlignment` for complete control:
+
+```typescript
+import { processTextAlignment } from 'baburchi';
+
+const options = {
+    typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+    similarityThreshold: 0.7,
+    highSimilarityThreshold: 0.9
+};
+
+const result = processTextAlignment(
+    'Original text with typos',
+    'Reference text for correction',
+    options
+);
+```
+
+### Preserving Diacritics
+
+The algorithm automatically preserves diacritics from the original text:
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const withDiacritics = 'النص صلى الله عليه وسلم العربي';
+const reference = 'النَّص ﷺ العَرَبي';
+
+const result = fixTypo(withDiacritics, reference, {
+    typoSymbols: ['ﷺ']
+});
+
+console.log(result);
+// Output: 'النص صلى الله عليه ﷺ العربي'
+// Original diacritics are preserved
+```
+
+<Note>
+When tokens are identical after normalization (removing diacritics), the original token with diacritics is always preferred.
+</Note>
+
+## Understanding the Alignment Algorithm
+
+### Needleman-Wunsch Algorithm
+
+Baburchi implements a space-optimized version of the Needleman-Wunsch global sequence alignment algorithm:
+
+- **Time Complexity:** O(m×n) where m and n are token sequence lengths
+- **Space Complexity:** O(min(m,n)) using space-optimized dynamic programming
+- **Memory Efficient:** Processes text in chunks without storing large matrices
+
+### Scoring Matrix
+
+The algorithm uses a custom scoring system for Arabic text:
+
+```typescript
+// Perfect match (tokens identical after normalization)
+Score: +2
+
+// Soft match (high similarity or contains typo symbols)
+Score: +1
+
+// Mismatch (dissimilar tokens)
+Score: -2
+
+// Gap penalty (insertion or deletion)
+Score: -1
+```
+
+<CodeGroup>
+```typescript Example: Perfect Match
+// Both tokens normalize to "السلام"
+original: "السلام"  // With diacritics removed
+reference: "السلام"
+Score: +2 (Perfect Match)
+Result: Uses original token to preserve diacritics
+```
+
+```typescript Example: Soft Match
+// Contains typo symbol
+original: "صلى الله عليه وسلم"
+reference: "ﷺ"
+Score: +1 (Soft Match - typo symbol present)
+Result: Combines both tokens
+```
+
+```typescript Example: Mismatch
+// Completely different tokens
+original: "كتاب"
+reference: "مدرسة"
+Score: -2 (Mismatch)
+Result: Uses token based on similarityThreshold
+```
+</CodeGroup>
+
+## Tokenization
+
+### How Tokens Are Created
+
+The `tokenizeText` function splits text while preserving special symbols:
+
+```typescript
+import { tokenizeText } from 'baburchi';
+
+const text = 'محمد ﷺ رسول الله';
+const typoSymbols = ['ﷺ'];
+
+const tokens = tokenizeText(text, typoSymbols);
+// Result: ['محمد', 'ﷺ', 'رسول', 'الله']
+```
+
+<Note>
+Special symbols specified in `typoSymbols` are treated as individual tokens, even if they appear within other text.
+</Note>
+
+### Token Selection Heuristics
+
+The `selectBestTokens` function uses multiple strategies:
+
+<Steps>
+
+<Step title="Handle missing tokens">
+If either token is null, use the non-null token.
+</Step>
+
+<Step title="Check normalization">
+If tokens are identical after normalization, use the original to preserve diacritics.
+</Step>
+
+<Step title="Handle embedded footnotes">
+Detect and merge footnote references like `text(١)` vs `text` + `(١)`.
+</Step>
+
+<Step title="Handle standalone footnotes">
+Preserve standalone footnote markers `(١)`, `(٢)`, etc.
+</Step>
+
+<Step title="Preserve typo symbols">
+Always prefer the actual symbol over its expanded form.
+</Step>
+
+<Step title="Use similarity scoring">
+Compare tokens and select based on `similarityThreshold`.
+</Step>
+
+</Steps>
+
+## Duplicate Removal
+
+### How Duplicates Are Detected
+
+The post-processing phase removes echoed tokens:
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+// OCR might produce duplicated or near-duplicate tokens
+const messy = 'النص النص العربي العربي';
+const reference = 'النص العربي';
+
+const cleaned = fixTypo(messy, reference, {
+    typoSymbols: ['ﷺ'],
+    highSimilarityThreshold: 0.8
+});
+// Duplicates automatically removed
+```
+
+### Footnote Fusion
+
+Special handling for footnote markers:
+
+```typescript
+// Before fusion: ['text', '(١)', 'more', 'text(٢)']
+// After fusion: ['text(١)', 'more', 'text(٢)']
+```
+
+<Tip>
+Footnote fusion merges standalone footnote markers with adjacent text tokens when appropriate, producing more natural output.
+</Tip>
+
+## Practical Workflows
+
+### Two-Source OCR Correction
+
+Combine results from multiple OCR engines:
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const tesseractOutput = 'محمد صلى الله عليه وسلم';
+const easyOCROutput = 'محمد ﷺ رسول';
+
+const best = fixTypo(tesseractOutput, easyOCROutput, {
+    typoSymbols: ['ﷺ', '﷽', 'ﷻ']
+});
+```
+
+### Reference-Based Correction
+
+Use a known-good reference to correct OCR output:
+
+```typescript
+import { fixTypo } from 'baburchi';
+
+const ocrOutput = getOCRResult(); // OCR engine output
+const knownGood = loadReferenceText(); // Trusted source
+
+const corrected = fixTypo(ocrOutput, knownGood, {
+    typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+    similarityThreshold: 0.7
+});
+```
+
+### Batch Document Processing
+
+```typescript
+import { processTextAlignment } from 'baburchi';
+
+const options = {
+    typoSymbols: ['ﷺ', '﷽', 'ﷻ'],
+    similarityThreshold: 0.7,
+    highSimilarityThreshold: 0.85
+};
+
+const processDocument = (pages: string[], references: string[]) => {
+    return pages.map((page, i) => {
+        const ref = references[i] || '';
+        return ref ? processTextAlignment(page, ref, options) : page;
+    });
+};
+```
+
+## Performance Optimization
+
+<Steps>
+
+<Step title="Pre-process typo symbols">
+Keep your `typoSymbols` array small and focused. Each symbol adds to tokenization overhead.
+</Step>
+
+<Step title="Tune thresholds for your data">
+Experiment with `similarityThreshold` to find the sweet spot between accuracy and preservation.
+</Step>
+
+<Step title="Use appropriate thresholds">
+Lower thresholds (0.3-0.5) work well for heavily corrupted OCR. Higher thresholds (0.7-0.9) work for high-quality OCR.
+</Step>
+
+<Step title="Consider text length">
+The algorithm is O(m×n). For very long texts, consider chunking into paragraphs first.
+</Step>
+
+</Steps>
+
+## Troubleshooting
+
+### Too Many Changes
+
+**Problem:** The corrected text has too many unwanted changes.
+
+**Solution:** Increase `similarityThreshold` to prefer the original text more:
+
+```typescript
+const result = fixTypo(original, reference, {
+    typoSymbols: ['ﷺ'],
+    similarityThreshold: 0.85  // Higher = prefer original
+});
+```
+
+### Not Enough Corrections
+
+**Problem:** Known errors are not being corrected.
+
+**Solution:** Decrease `similarityThreshold` to prefer the reference text:
+
+```typescript
+const result = fixTypo(original, reference, {
+    typoSymbols: ['ﷺ'],
+    similarityThreshold: 0.4  // Lower = prefer reference
+});
+```
+
+### Duplicates Remaining
+
+**Problem:** Output contains duplicate tokens.
+
+**Solution:** Increase `highSimilarityThreshold` to catch more duplicates:
+
+```typescript
+const result = fixTypo(original, reference, {
+    typoSymbols: ['ﷺ'],
+    highSimilarityThreshold: 0.7  // Lower = more aggressive deduplication
+});
+```
+
+### Symbols Not Appearing
+
+**Problem:** Typo symbols are not being inserted.
+
+**Solution:** Ensure symbols are in the `typoSymbols` array and present in reference text:
+
+```typescript
+const result = fixTypo(original, reference, {
+    typoSymbols: ['ﷺ', '﷽', 'ﷻ']  // Include all needed symbols
+});
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Footnote Handling" icon="link" href="/guides/footnote-handling">
+    Learn how to correct and normalize footnote references
+  </Card>
+  <Card title="Text Alignment" icon="align-left" href="/guides/text-alignment">
+    Reconstruct fragmented text segments
+  </Card>
+</CardGroup>

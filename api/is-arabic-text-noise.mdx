@@ -1,0 +1,111 @@
+---
+title: 'isArabicTextNoise'
+description: 'Determines if Arabic text is likely noise or unwanted OCR artifacts'
+---
+
+## Overview
+
+Determines if a given Arabic text string is likely to be noise or unwanted OCR artifacts. This function performs comprehensive analysis to identify patterns commonly associated with OCR errors, formatting artifacts, or meaningless content in Arabic text processing.
+
+## Function Signature
+
+```typescript
+isArabicTextNoise(text: string): boolean
+```
+
+## Parameters
+
+<ParamField path="text" type="string" required>
+  The input string to analyze for noise patterns
+</ParamField>
+
+## Returns
+
+<ResponseField name="result" type="boolean">
+  Returns `true` if the text is likely noise or unwanted content, `false` if it appears to be valid Arabic content
+</ResponseField>
+
+## Detection Criteria
+
+The function performs multiple checks to identify noise:
+
+1. **Empty or very short strings** - Strings with length < 2 are considered noise
+2. **Basic noise patterns** - Matches common formatting artifacts (dashes, dots, uppercase-only text)
+3. **Excessive repetition** - Detects repeated characters like `!`, `.`, `-`, `=`, `_`
+4. **Non-Arabic content** - Identifies Latin text without Arabic characters
+5. **Arabic-specific validation** - Ensures Arabic text has sufficient meaningful content
+6. **Symbol-to-content ratios** - Flags text with too many symbols relative to actual content
+
+## Examples
+
+### Basic Usage
+
+```typescript
+import { isArabicTextNoise } from 'baburchi';
+
+console.log(isArabicTextNoise('---')); // true (formatting artifact)
+console.log(isArabicTextNoise('السلام عليكم')); // false (valid Arabic)
+console.log(isArabicTextNoise('ABC')); // true (uppercase pattern)
+```
+
+### Common Noise Patterns
+
+```typescript
+import { isArabicTextNoise } from 'baburchi';
+
+// Formatting artifacts
+isArabicTextNoise('---')        // true
+isArabicTextNoise('...')        // true
+isArabicTextNoise('====')       // true
+
+// Uppercase-only text
+isArabicTextNoise('ABC')        // true
+isArabicTextNoise('Ap Ap Ap')  // true
+
+// Digit-dash combinations
+isArabicTextNoise('- 77')      // true
+isArabicTextNoise('- 4')       // true
+
+// Single characters or very short strings
+isArabicTextNoise('A')         // true
+isArabicTextNoise('1')         // true
+```
+
+### Valid Arabic Content
+
+```typescript
+import { isArabicTextNoise } from 'baburchi';
+
+// Meaningful Arabic text
+isArabicTextNoise('السلام عليكم')      // false
+isArabicTextNoise('مرحبا')             // false
+isArabicTextNoise('له.')               // false (short word with punctuation)
+
+// Arabic with numbers (dates, references)
+isArabicTextNoise('ص 5')               // false
+isArabicTextNoise('2023')              // false (substantial number)
+```
+
+## Related Functions
+
+This function uses several helper functions internally:
+
+- [`analyzeCharacterStats`](/api/analyze-character-stats#analyzecharacterstats) - Analyzes character composition
+- [`hasExcessiveRepetition`](/api/analyze-character-stats#hasexcessiverepetition) - Detects repetitive characters
+- [`isBasicNoisePattern`](/api/analyze-character-stats#isbasicnoisepattern) - Matches common noise patterns
+- [`isValidArabicContent`](/api/analyze-character-stats#isvalidarabiccontent) - Validates Arabic content
+- [`isNonArabicNoise`](/api/analyze-character-stats#isnonarabicnoise) - Identifies non-Arabic noise
+- [`isSpacingNoise`](/api/analyze-character-stats#isspacingnoise) - Detects spacing issues
+
+## Implementation Details
+
+**Source:** `~/workspace/source/src/noise.ts:40`
+
+The function performs analysis in the following order:
+
+1. Returns `true` for empty or whitespace-only strings
+2. Returns `true` for strings with length < 2
+3. Checks basic noise patterns using regular expressions
+4. Analyzes character statistics (Arabic, Latin, digits, symbols, etc.)
+5. Checks for excessive character repetition
+6. Applies different validation rules for Arabic vs. non-Arabic content

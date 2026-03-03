@@ -1,0 +1,77 @@
+---
+title: "getUnbalancedErrors"
+description: "Get detailed character-level errors for unbalanced quotes and brackets in multi-line text"
+---
+
+## getUnbalancedErrors
+
+Gets detailed character-level errors for unbalanced quotes and brackets in multi-line text.
+
+This function processes text line by line, but only checks lines longer than 10 characters for balance issues. It returns absolute positions that can be used with text editors or highlighting components that need precise character positioning across the entire text.
+
+The absolute index accounts for newline characters between lines, providing accurate positioning for the original text string.
+
+```typescript
+const getUnbalancedErrors = (text: string): CharacterError[]
+```
+
+<ParamField path="text" type="string" required>
+  The multi-line text to analyze for balance errors
+</ParamField>
+
+<ResponseField name="CharacterError[]" type="array">
+  Array of character errors with absolute positioning information
+</ResponseField>
+
+### Example
+
+```typescript
+const text = 'Line 1 with "quote\nLine 2 with (bracket';
+const errors = getUnbalancedErrors(text);
+// Returns errors with absoluteIndex pointing to exact character positions
+```
+
+### Important Notes
+
+- Only lines **longer than 10 characters** are checked for balance issues
+- The `absoluteIndex` provides the exact character position from the start of the entire text
+- Newline characters are included in the absolute positioning calculations
+- This function is designed for use with text editors and syntax highlighters that need precise character positioning
+
+---
+
+## Types
+
+### CharacterError
+
+Enhanced error detection that returns absolute character positions for use with HighlightableTextarea.
+
+This interface extends the basic BalanceError to include absolute positioning across multiple lines of text, making it suitable for text editors and syntax highlighters that need precise character positioning.
+
+```typescript
+interface CharacterError {
+    absoluteIndex: number;
+    char: string;
+    reason: 'mismatched' | 'unclosed' | 'unmatched';
+    type: 'bracket' | 'quote';
+}
+```
+
+<ResponseField name="absoluteIndex" type="number">
+  Absolute character position from the start of the entire text
+</ResponseField>
+
+<ResponseField name="char" type="string">
+  The character that caused the error
+</ResponseField>
+
+<ResponseField name="reason" type="'mismatched' | 'unclosed' | 'unmatched'">
+  The reason for the error:
+  - `mismatched`: Opening and closing brackets don't match (e.g., `(]`)
+  - `unclosed`: Opening bracket/quote has no corresponding closing character
+  - `unmatched`: Closing bracket/quote has no corresponding opening character
+</ResponseField>
+
+<ResponseField name="type" type="'bracket' | 'quote'">
+  The type of character that caused the error
+</ResponseField>

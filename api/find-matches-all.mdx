@@ -1,0 +1,210 @@
+---
+title: "findMatchesAll"
+description: "Find all matches per excerpt, ranked by quality, using exact and fuzzy matching"
+---
+
+## Overview
+
+The `findMatchesAll` function provides comprehensive matching results with both exact and fuzzy matches for each excerpt. Unlike `findMatches` which returns only the best match, this function returns all matching pages sorted by match quality.
+
+## Function Signature
+
+```typescript
+function findMatchesAll(
+  pages: string[],
+  excerpts: string[],
+  policy?: MatchPolicy
+): number[][]
+```
+
+## Parameters
+
+<ParamField path="pages" type="string[]" required>
+  Array of page texts to search within. Each element represents the full text content of a single page.
+</ParamField>
+
+<ParamField path="excerpts" type="string[]" required>
+  Array of text excerpts to find matches for. Each excerpt will be matched against all pages to find all possible matches.
+</ParamField>
+
+<ParamField path="policy" type="MatchPolicy" default="{}">
+  Optional matching policy configuration that controls matching behavior.
+
+  <Expandable title="MatchPolicy properties">
+    <ParamField path="enableFuzzy" type="boolean" default="true">
+      Try approximate matches for excerpts in addition to exact matches.
+    </ParamField>
+
+    <ParamField path="maxEditAbs" type="number" default="3">
+      Maximum absolute edit distance accepted in fuzzy matching.
+    </ParamField>
+
+    <ParamField path="maxEditRel" type="number" default="0.1">
+      Maximum relative edit distance as a fraction of excerpt length (default 10%).
+    </ParamField>
+
+    <ParamField path="q" type="number" default="4">
+      Q-gram length for candidate generation in fuzzy matching.
+    </ParamField>
+
+    <ParamField path="gramsPerExcerpt" type="number" default="5">
+      Maximum rare grams to seed candidates per excerpt.
+    </ParamField>
+
+    <ParamField path="maxCandidatesPerExcerpt" type="number" default="40">
+      Maximum candidate windows verified per excerpt.
+    </ParamField>
+
+    <ParamField path="seamLen" type="number" default="512">
+      Seam length for cross-page boundary matching windows.
+    </ParamField>
+
+    <ParamField path="log" type="(message?: any, ...optionalParams: any[]) => void">
+      Optional logging function for debugging.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+## Return Value
+
+<ResponseField name="result" type="number[][]">
+  Array of page index arrays, one array per excerpt. Each inner array contains:
+  - Page indices (0-based) where the excerpt was found
+  - Sorted by match quality: exact matches first (in page order), then fuzzy matches (by score descending, then page order)
+  - Empty array `[]` if no matches were found for that excerpt
+  
+  The outer array length equals the excerpts array length, maintaining order correspondence.
+</ResponseField>
+
+## How It Works
+
+1. **Text Normalization**: Pages and excerpts are normalized using aggressive Arabic sanitization
+2. **Deduplication**: Identical excerpts are deduplicated to avoid redundant processing
+3. **Exact Matching**: Uses Aho-Corasick algorithm to find all exact matches across all pages
+4. **Fuzzy Matching**: For each excerpt, finds all fuzzy matches using Q-gram indexing and edit distance
+5. **Quality Scoring**: Each match receives a quality score (0-1, where 1 is perfect)
+6. **Seam Handling**: 
+   - Collapses adjacent seam matches, keeping only the stronger one
+   - Removes weak seam matches that are redundant with regular page matches
+7. **Result Ranking**: 
+   - Exact matches are listed first, sorted by page order
+   - Fuzzy matches follow, sorted by score (descending) then page order (ascending)
+
+## Example
+
+```typescript
+import { findMatchesAll } from 'baburchi';
+
+const pages = ['Hello world', 'Hello there', 'Goodbye world'];
+const excerpts = ['Hello'];
+
+const matches = findMatchesAll(pages, excerpts);
+console.log(matches);
+// Returns [[0, 1]] - both pages 0 and 1 contain "Hello", sorted by page order
+```
+
+## Example with Multiple Excerpts
+
+```typescript
+import { findMatchesAll } from 'baburchi';
+
+const pages = [
+  'The quick brown fox jumps over the lazy dog',
+  'The fast brown fox leaps over the sleepy dog',
+  'A completely different text here',
+  'The quick brown fox appeared again'
+];
+
+const excerpts = [
+  'quick brown fox',
+  'fast brown fox',
+  'not found anywhere'
+];
+
+const matches = findMatchesAll(pages, excerpts, {
+  enableFuzzy: true,
+  maxEditAbs: 3
+});
+
+console.log(matches);
+// Returns:
+// [
+//   [0, 3],      // "quick brown fox" exact matches on pages 0 and 3
+//   [1, 0, 3],   // "fast brown fox" exact on page 1, fuzzy on pages 0 and 3
+//   []           // "not found anywhere" has no matches
+// ]
+```
+
+## Example with Quality Ranking
+
+```typescript
+import { findMatchesAll } from 'baburchi';
+
+const pages = [
+  'The fox is brown',              // Page 0: partial match
+  'The quick brown fox',           // Page 1: exact match
+  'The quik brown fox',            // Page 2: fuzzy match (1 char diff)
+  'The quick brwn fox is running'  // Page 3: fuzzy match (1 char diff, longer)
+];
+
+const excerpts = ['The quick brown fox'];
+
+const matches = findMatchesAll(pages, excerpts, {
+  enableFuzzy: true,
+  maxEditAbs: 2
+});
+
+console.log(matches);
+// Returns [[1, 3, 2]]
+// - Page 1: exact match (listed first)
+// - Page 3: high-quality fuzzy match (better score than page 2)
+// - Page 2: lower-quality fuzzy match
+// - Page 0: excluded (too many differences)
+```
+
+## Match Quality Scoring
+
+The quality score for each match is calculated as:
+
+- **Exact matches**: score = 1.0 (perfect)
+- **Fuzzy matches**: score = 1 - (editDistance / acceptanceThreshold)
+  - Where acceptanceThreshold = max(maxEditAbs, ceil(maxEditRel × excerptLength))
+  - Higher scores indicate closer matches
+
+## Seam Match Handling
+
+Seams are cross-page boundary matches that can help find excerpts spanning multiple pages:
+
+1. **Adjacent seam collapse**: When two consecutive pages both have seam matches, only the stronger one is kept
+2. **Weak seam removal**: Seam matches are removed if a regular page match on the following page is equal or better
+3. **This prevents duplicate results** for matches near page boundaries
+
+## Performance Considerations
+
+- **More expensive than findMatches**: Returns all matches rather than just the best one
+- **Exact matching** uses Aho-Corasick for efficient multi-page search
+- **Fuzzy matching** evaluates multiple candidates per page when enabled
+- **Deduplication** reduces processing for repeated excerpts
+- **Result ranking** involves sorting, but only after filtering to relevant matches
+
+## Use Cases
+
+- **Search results**: Show all pages containing a search term, ranked by relevance
+- **Index generation**: Build a comprehensive index of where terms appear
+- **Cross-referencing**: Find all locations where a citation or reference appears
+- **Quality comparison**: Compare exact vs fuzzy matches to understand OCR quality
+- **Multi-page analysis**: Analyze how frequently excerpts appear across a document
+
+## Comparison with findMatches
+
+| Feature | findMatches | findMatchesAll |
+|---------|-------------|----------------|
+| Return type | `number[]` | `number[][]` |
+| Matches per excerpt | Single best | All matches |
+| Sorting | N/A (single result) | By quality and page order |
+| Performance | Faster (early termination) | Slower (exhaustive search) |
+| Use case | Simple lookup | Comprehensive analysis |
+
+## Related Functions
+
+- [`findMatches`](/api/find-matches) - Returns only the single best match per excerpt

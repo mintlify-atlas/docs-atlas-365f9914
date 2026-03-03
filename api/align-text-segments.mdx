@@ -1,0 +1,141 @@
+---
+title: alignTextSegments
+description: Aligns split text segments to match target lines by finding the best order and combining segments when necessary
+---
+
+## Overview
+
+The `alignTextSegments` function handles cases where text lines have been split into segments and need to be merged back together in the correct order. It compares different arrangements of the segments against target lines to find the best match based on similarity scores.
+
+This is particularly useful when OCR has fragmented continuous text or poetry into separate segments that need to be reconstructed.
+
+## Signature
+
+```typescript
+export const alignTextSegments = (
+  targetLines: string[], 
+  segmentLines: string[]
+) => string[]
+```
+
+## Parameters
+
+<ParamField path="targetLines" type="string[]" required>
+  Array where each element is either a string to align against, or falsy (empty string, null, undefined) to skip alignment and use one-to-one correspondence with the next segment.
+</ParamField>
+
+<ParamField path="segmentLines" type="string[]" required>
+  Array of text segments that may represent split versions of target lines. These segments might be fragmented or out of order.
+</ParamField>
+
+## Returns
+
+<ResponseField name="alignedLines" type="string[]">
+  Array of aligned text lines where segments have been properly merged and ordered to match the target lines.
+</ResponseField>
+
+## How It Works
+
+1. **Target Processing**: For each target line that requires alignment (non-falsy), the algorithm:
+   - Finds the best combination of available segments that matches the target
+   - Uses similarity scoring after Arabic text normalization to determine optimal segment ordering
+   - Combines segments when they form a better match together
+
+2. **One-to-One Mapping**: For falsy target lines (empty strings, null, undefined), segments are passed through directly without alignment
+
+3. **Remaining Segments**: Any segments not consumed during alignment are appended to the result
+
+## Examples
+
+### Poetry Reconstruction
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+// Target lines from a poetry collection
+const targetLines = [
+    '', // Don't align - pass through as-is
+    'قد قُدِّم العَجْبُ على الرُّوَيس وشارف الوهدُ أبا قُبيسِ',
+    'وطاول البقلُ فروعَ الميْس وهبت العنز لقرع التيسِ',
+    'وادَّعت الروم أبًا في قيس واختلط الناس اختلاط الحيسِ',
+    'إذ قرا القاضي حليف الكيس معاني الشعر على العبيسي',
+    '', // Don't align - pass through as-is
+];
+
+// OCR segments (fragmented and possibly out of order)
+const segmentLines = [
+    'A', // Header/marker
+    'قد قُدِّم العَجْبُ على الرُّوَيس وشـارف الوهـدُ أبــا قُبيس',
+    'وطاول البقلُ فروعَ الميْس',
+    'وهبت العنـز لـقرع التـيس',
+    'واختلط الناس اختلاط الحيس',
+    'وادَّعت الروم أبًا في قيس',
+    'معـاني الشعر على العـبـيــسـي',
+    'إذ قرا القاضي حليف الكيس',
+    'B', // Footer/marker
+];
+
+const result = alignTextSegments(targetLines, segmentLines);
+console.log(result);
+// Output:
+// [
+//     'A',
+//     'قد قُدِّم العَجْبُ على الرُّوَيس وشـارف الوهـدُ أبــا قُبيس',
+//     'وطاول البقلُ فروعَ الميْس وهبت العنـز لـقرع التـيس',
+//     'وادَّعت الروم أبًا في قيس واختلط الناس اختلاط الحيس',
+//     'إذ قرا القاضي حليف الكيس معـاني الشعر على العـبـيــسـي',
+//     'B'
+// ]
+```
+
+### Handling Reversed Segments
+
+When OCR produces segments in the wrong order, the function automatically detects and corrects the ordering:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+// When OCR produces segments in wrong order
+const targetLines = ['hello world goodbye'];
+const segmentLines = ['goodbye', 'hello world'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+console.log(result); // ['hello world goodbye']
+```
+
+### Mixed Alignment Scenarios
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+// Some lines need alignment, others are one-to-one
+const targetLines = ['', 'split line content', '']; // Empty strings = no alignment needed
+const segmentLines = ['header', 'split line', 'content', 'footer'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+console.log(result); // ['header', 'split line content', 'footer']
+```
+
+## Use Cases
+
+This function is particularly useful for:
+
+- **Reconstructing fragmented poetry or prose** - When OCR splits verses or sentences across multiple lines
+- **Aligning OCR segments with reference text** - Match imperfect OCR output to known correct text
+- **Handling text layout issues** - When physical document layout affects line ordering
+- **Processing multi-region documents** - When content has been split across multiple OCR detection regions
+
+## Related Functions
+
+- `sanitizeArabic` (src/utils/sanitize.ts) - Used internally for text normalization before similarity comparison
+- `calculateSimilarity` (src/utils/similarity.ts) - Used internally to score segment merge quality
+- `areSimilarAfterNormalization` (src/utils/similarity.ts) - Used internally to check if segments match targets
+
+## Implementation Details
+
+The function uses two internal helper functions:
+
+- `processAlignmentTarget` - Processes a single target line by checking if the current segment matches or if two segments need to be merged
+- `findBestSegmentMerge` - Tries both forward and reversed merge orders and returns the combination with the highest similarity score
+
+Similarity is calculated after applying Arabic text sanitization to both target and segment text, which removes diacritics, normalizes letter forms, and handles other Arabic-specific text normalization.

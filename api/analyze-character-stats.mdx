@@ -1,0 +1,358 @@
+---
+title: 'Character Analysis Functions'
+description: 'Functions for analyzing character composition and detecting noise patterns in text'
+---
+
+## analyzeCharacterStats
+
+Analyzes character composition and frequency statistics for the input text. Categorizes characters by type (Arabic, Latin, digits, spaces, punctuation, symbols) and tracks character frequency for pattern analysis.
+
+### Function Signature
+
+```typescript
+analyzeCharacterStats(text: string): CharacterStats
+```
+
+### Parameters
+
+<ParamField path="text" type="string" required>
+  The text string to analyze
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="CharacterStats">
+  Object containing detailed character analysis with the following properties:
+  
+  <ResponseField name="arabicCount" type="number">
+    Number of Arabic script characters in the text
+  </ResponseField>
+  
+  <ResponseField name="charFreq" type="Map<string, number>">
+    Map of character frequencies for repetition analysis
+  </ResponseField>
+  
+  <ResponseField name="digitCount" type="number">
+    Number of digit characters (0-9) in the text
+  </ResponseField>
+  
+  <ResponseField name="latinCount" type="number">
+    Number of Latin alphabet characters (a-z, A-Z) in the text
+  </ResponseField>
+  
+  <ResponseField name="punctuationCount" type="number">
+    Number of punctuation characters in the text
+  </ResponseField>
+  
+  <ResponseField name="spaceCount" type="number">
+    Number of whitespace characters in the text
+  </ResponseField>
+  
+  <ResponseField name="symbolCount" type="number">
+    Number of symbol characters (non-alphanumeric, non-punctuation) in the text
+  </ResponseField>
+</ResponseField>
+
+### Example
+
+```typescript
+import { analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats('مرحبا 123!');
+console.log(stats.arabicCount);      // 5
+console.log(stats.digitCount);       // 3
+console.log(stats.symbolCount);      // 1
+```
+
+**Source:** `~/workspace/source/src/noise.ts:101`
+
+---
+
+## hasExcessiveRepetition
+
+Detects excessive repetition of specific characters that commonly indicate noise. Focuses on repetitive characters like exclamation marks, dots, dashes, equals signs, and underscores that often appear in OCR artifacts or formatting elements.
+
+### Function Signature
+
+```typescript
+hasExcessiveRepetition(charStats: CharacterStats, textLength: number): boolean
+```
+
+### Parameters
+
+<ParamField path="charStats" type="CharacterStats" required>
+  Character statistics from analyzeCharacterStats
+</ParamField>
+
+<ParamField path="textLength" type="number" required>
+  Total length of the original text
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="boolean">
+  Returns `true` if excessive repetition is detected, `false` otherwise. Repetition is considered excessive when repetitive characters (`!`, `.`, `-`, `=`, `_`) that appear 5 or more times constitute more than 40% of the total text length.
+</ResponseField>
+
+### Example
+
+```typescript
+import { hasExcessiveRepetition, analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats('!!!!!');
+console.log(hasExcessiveRepetition(stats, 5)); // true
+
+const normalStats = analyzeCharacterStats('hello world');
+console.log(hasExcessiveRepetition(normalStats, 11)); // false
+```
+
+**Source:** `~/workspace/source/src/noise.ts:156`
+
+---
+
+## isBasicNoisePattern
+
+Identifies text that matches common noise patterns using regular expressions. Detects patterns like repeated dashes, dot sequences, uppercase-only text, digit-dash combinations, and other formatting artifacts commonly found in OCR output.
+
+### Function Signature
+
+```typescript
+isBasicNoisePattern(text: string): boolean
+```
+
+### Parameters
+
+<ParamField path="text" type="string" required>
+  The text string to check against noise patterns
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="boolean">
+  Returns `true` if the text matches a basic noise pattern, `false` otherwise
+</ResponseField>
+
+### Detected Patterns
+
+The function checks for the following noise patterns:
+
+- Only dashes, equals, underscores, special chars, or spaces
+- Only dots and spaces
+- Only exclamation marks and spaces
+- Only uppercase letters and spaces (like "Ap Ap Ap")
+- Only dashes, digits and spaces (like "- 77", "- 4")
+- Only digits and spaces (like "1", " 1 ")
+- Single uppercase letter with optional spaces
+- Only em-dashes and spaces
+- Devanagari characters (likely OCR errors)
+
+### Example
+
+```typescript
+import { isBasicNoisePattern } from 'baburchi';
+
+console.log(isBasicNoisePattern('---'));         // true
+console.log(isBasicNoisePattern('...'));         // true
+console.log(isBasicNoisePattern('ABC'));         // true
+console.log(isBasicNoisePattern('- 77'));        // true
+console.log(isBasicNoisePattern('hello world')); // false
+```
+
+**Source:** `~/workspace/source/src/noise.ts:189`
+
+---
+
+## isValidArabicContent
+
+Validates whether Arabic content is substantial enough to be considered meaningful. Uses character counts and text length to determine if Arabic text contains sufficient content or if it's likely to be a fragment or OCR artifact.
+
+### Function Signature
+
+```typescript
+isValidArabicContent(charStats: CharacterStats, textLength: number): boolean
+```
+
+### Parameters
+
+<ParamField path="charStats" type="CharacterStats" required>
+  Character statistics from analyzeCharacterStats
+</ParamField>
+
+<ParamField path="textLength" type="number" required>
+  Total length of the original text
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="boolean">
+  Returns `true` if the Arabic content appears valid, `false` if it's likely noise
+</ResponseField>
+
+### Validation Rules
+
+Content is considered valid if:
+
+- Arabic character count ≥ 3, OR
+- Arabic character count ≥ 1 with digits present and text length ≤ 20 (dates, references), OR
+- Arabic character count ≥ 2 with ≤ 2 punctuation marks and text length ≤ 10, OR
+- Arabic character count ≥ 1 with text length ≤ 5 and ≤ 1 punctuation mark (short standalone words)
+
+### Example
+
+```typescript
+import { isValidArabicContent, analyzeCharacterStats } from 'baburchi';
+
+const validStats = analyzeCharacterStats('السلام عليكم');
+console.log(isValidArabicContent(validStats, 12)); // true
+
+const shortStats = analyzeCharacterStats('ص');
+console.log(isValidArabicContent(shortStats, 1)); // false
+
+const withDigitsStats = analyzeCharacterStats('ص 5');
+console.log(isValidArabicContent(withDigitsStats, 3)); // true
+```
+
+**Source:** `~/workspace/source/src/noise.ts:333`
+
+---
+
+## isNonArabicNoise
+
+Determines if non-Arabic content should be classified as noise based on various heuristics. Analyzes symbol-to-content ratios, text length, spacing patterns, and content composition to identify unwanted OCR artifacts or meaningless content.
+
+### Function Signature
+
+```typescript
+isNonArabicNoise(charStats: CharacterStats, textLength: number, text: string): boolean
+```
+
+### Parameters
+
+<ParamField path="charStats" type="CharacterStats" required>
+  Character statistics from analyzeCharacterStats
+</ParamField>
+
+<ParamField path="textLength" type="number" required>
+  Total length of the original text
+</ParamField>
+
+<ParamField path="text" type="string" required>
+  The original text string for additional pattern matching
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="boolean">
+  Returns `true` if the content is likely noise, `false` if it appears to be valid content
+</ResponseField>
+
+### Detection Heuristics
+
+Content is classified as noise if:
+
+- No content characters (Arabic + Latin + digits = 0)
+- Spacing patterns indicate noise (via `isSpacingNoise`)
+- Symbol-to-content ratio > 2 (excluding reasonable punctuation)
+- Very short strings (≤ 5 chars) with no Arabic and not substantial numbers
+- Short strings (≤ 10 chars) by default, unless they match valid patterns
+
+**Exceptions (not considered noise):**
+- Arabic numerals (٠-٩) with ≥ 3 digits
+- Pure numbers with 3-4 digits (like years: "2023")
+
+### Example
+
+```typescript
+import { isNonArabicNoise, analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats('!!!');
+console.log(isNonArabicNoise(stats, 3, '!!!')); // true
+
+const validStats = analyzeCharacterStats('2023');
+console.log(isNonArabicNoise(validStats, 4, '2023')); // false
+```
+
+**Source:** `~/workspace/source/src/noise.ts:226`
+
+---
+
+## isSpacingNoise
+
+Detects problematic spacing patterns that indicate noise or OCR artifacts. Identifies cases where spacing is excessive relative to content, or where single characters are surrounded by spaces in a way that suggests OCR errors.
+
+### Function Signature
+
+```typescript
+isSpacingNoise(charStats: CharacterStats, contentChars: number, textLength: number): boolean
+```
+
+### Parameters
+
+<ParamField path="charStats" type="CharacterStats" required>
+  Character statistics from analyzeCharacterStats
+</ParamField>
+
+<ParamField path="contentChars" type="number" required>
+  Number of meaningful content characters (Arabic + Latin + digits)
+</ParamField>
+
+<ParamField path="textLength" type="number" required>
+  Total length of the original text
+</ParamField>
+
+### Returns
+
+<ResponseField name="result" type="boolean">
+  Returns `true` if spacing patterns indicate noise, `false` otherwise
+</ResponseField>
+
+### Detection Criteria
+
+Spacing is considered problematic if:
+
+- Content characters equal space count + 1 and ≤ 5 total content characters (e.g., " a ")
+- Text length ≤ 10 with ≥ 2 spaces and no Arabic characters
+- Space-to-text ratio > 60%
+
+### Example
+
+```typescript
+import { isSpacingNoise, analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats(' a ');
+const contentChars = stats.arabicCount + stats.latinCount + stats.digitCount;
+console.log(isSpacingNoise(stats, contentChars, 3)); // true
+
+const normalStats = analyzeCharacterStats('hello world');
+const normalContent = normalStats.arabicCount + normalStats.latinCount + normalStats.digitCount;
+console.log(isSpacingNoise(normalStats, normalContent, 11)); // false
+```
+
+**Source:** `~/workspace/source/src/noise.ts:289`
+
+---
+
+## CharacterStats Type
+
+The `CharacterStats` type is used throughout these functions to represent character composition analysis.
+
+```typescript
+type CharacterStats = {
+    /** Number of Arabic script characters in the text */
+    arabicCount: number;
+    /** Map of character frequencies for repetition analysis */
+    charFreq: Map<string, number>;
+    /** Number of digit characters (0-9) in the text */
+    digitCount: number;
+    /** Number of Latin alphabet characters (a-z, A-Z) in the text */
+    latinCount: number;
+    /** Number of punctuation characters in the text */
+    punctuationCount: number;
+    /** Number of whitespace characters in the text */
+    spaceCount: number;
+    /** Number of symbol characters (non-alphanumeric, non-punctuation) in the text */
+    symbolCount: number;
+};
+```
+
+**Source:** `~/workspace/source/src/noise.ts:6`

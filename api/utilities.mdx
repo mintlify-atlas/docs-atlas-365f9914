@@ -1,0 +1,127 @@
+---
+title: 'Utility Functions'
+description: 'Core utility functions for text processing, similarity calculation, and footnote validation in Baburchi'
+---
+
+## Footnote Validation
+
+### hasInvalidFootnotes
+
+Checks if the given text contains invalid footnote references. Invalid footnotes include empty parentheses "()" or OCR-confused characters like ".1OV9" that were misrecognized instead of Arabic numerals.
+
+<ParamField path="text" type="string" required>
+  Text to check for invalid footnote patterns
+</ParamField>
+
+<ResponseField name="returns" type="boolean">
+  True if text contains invalid footnote references, false otherwise
+</ResponseField>
+
+```typescript
+hasInvalidFootnotes('This text has ()') // Returns true
+hasInvalidFootnotes('This text has (١)') // Returns false
+hasInvalidFootnotes('OCR mistake (O)') // Returns true
+```
+
+### correctReferences
+
+Corrects footnote references in an array of text lines by:
+1. Converting OCR-confused characters to proper Arabic numerals
+2. Filling in empty "()" references with appropriate numbers
+3. Ensuring footnote references in body text match those in footnotes
+4. Generating new reference numbers when needed
+
+<ParamField path="lines" type="T[]" required>
+  Array of text line objects, each with optional `isFootnote` flag. Each line must have at minimum:
+  - `text: string` - The line content
+  - `isFootnote?: boolean` - Whether this is a footnote line
+</ParamField>
+
+<ResponseField name="returns" type="T[]">
+  Array of corrected text lines with proper footnote references
+</ResponseField>
+
+```typescript
+const lines = [
+  { text: 'Main text with ()', isFootnote: false },
+  { text: '() This is a footnote', isFootnote: true }
+];
+const corrected = correctReferences(lines);
+// Returns lines with "()" replaced by proper Arabic numerals like "(١)"
+```
+
+## Similarity Calculation
+
+### calculateSimilarity
+
+Calculates similarity ratio between two strings as a value between 0.0 and 1.0. Uses Levenshtein distance normalized by the length of the longer string. A ratio of 1.0 indicates identical strings, 0.0 indicates completely different strings.
+
+<ParamField path="textA" type="string" required>
+  First string to compare
+</ParamField>
+
+<ParamField path="textB" type="string" required>
+  Second string to compare
+</ParamField>
+
+<ResponseField name="returns" type="number">
+  Similarity ratio from 0.0 (completely different) to 1.0 (identical)
+</ResponseField>
+
+```typescript
+calculateSimilarity('hello', 'hello') // Returns 1.0
+calculateSimilarity('hello', 'help') // Returns 0.6
+```
+
+## Text Tokenization
+
+### tokenizeText
+
+Tokenizes text into individual words while preserving special symbols. Adds spacing around preserved symbols to ensure they are tokenized separately, then splits on whitespace.
+
+<ParamField path="text" type="string" required>
+  Text to tokenize
+</ParamField>
+
+<ParamField path="preserveSymbols" type="string[]" default="[]">
+  Array of symbols that should be tokenized as separate tokens
+</ParamField>
+
+<ResponseField name="returns" type="string[]">
+  Array of tokens, or empty array if input is empty/whitespace
+</ResponseField>
+
+```typescript
+tokenizeText('Hello ﷺ world', ['ﷺ']) // Returns ['Hello', 'ﷺ', 'world']
+```
+
+## Sequence Alignment
+
+### alignTokenSequences
+
+Performs global sequence alignment using the Needleman-Wunsch algorithm. Aligns two token sequences to find the optimal pairing that maximizes the total alignment score, handling insertions, deletions, and substitutions.
+
+<ParamField path="tokensA" type="string[]" required>
+  First sequence of tokens to align
+</ParamField>
+
+<ParamField path="tokensB" type="string[]" required>
+  Second sequence of tokens to align
+</ParamField>
+
+<ParamField path="typoSymbols" type="string[]" required>
+  Special symbols that affect scoring
+</ParamField>
+
+<ParamField path="similarityThreshold" type="number" required>
+  Threshold for high similarity scoring (typically between 0.0 and 1.0)
+</ParamField>
+
+<ResponseField name="returns" type="Array<[string | null, string | null]>">
+  Array of aligned token pairs, with null indicating gaps in the alignment
+</ResponseField>
+
+```typescript
+alignTokenSequences(['a', 'b'], ['a', 'c'], [], 0.8)
+// Returns [['a', 'a'], ['b', 'c']]
+```

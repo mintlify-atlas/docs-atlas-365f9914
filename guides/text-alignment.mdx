@@ -1,0 +1,542 @@
+---
+title: 'Text Alignment'
+description: 'Reconstruct fragmented text segments and align split poetry or prose using intelligent similarity matching'
+---
+
+## Overview
+
+OCR often fragments continuous text into separate segments, especially with poetry, multi-column layouts, or complex page structures. Baburchi's `alignTextSegments` function intelligently reconstructs the original text by finding the best order and merging segments when necessary.
+
+## Quick Start
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+// Target lines (how text should be structured)
+const targetLines = [
+    '',  // Skip alignment - pass through
+    'first line of poetry should be complete',
+    'second line also complete'
+];
+
+// OCR segments (fragmented)
+const segmentLines = [
+    'header',
+    'first line',
+    'of poetry should be complete',
+    'second line also complete'
+];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Result: ['header', 'first line of poetry should be complete', 'second line also complete']
+```
+
+## How It Works
+
+The alignment algorithm uses similarity scoring to match and merge text segments:
+
+<Steps>
+
+<Step title="Target Processing">
+For each non-empty target line, find the best combination of available segments.
+</Step>
+
+<Step title="Similarity Scoring">
+Compare normalized versions of text using Levenshtein distance-based similarity.
+</Step>
+
+<Step title="Segment Merging">
+Combine multiple segments in the order that best matches the target.
+</Step>
+
+<Step title="One-to-One Mapping">
+For empty target lines, pass segments through directly without alignment.
+</Step>
+
+<Step title="Remaining Segments">
+Append any unused segments to the result.
+</Step>
+
+</Steps>
+
+## Poetry Reconstruction
+
+### Classical Arabic Poetry
+
+OCR often splits Arabic poetry hemistichs (half-lines) into separate fragments:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = [
+    '',  // Header - don't align
+    'قد قُدِّم العَجْبُ على الرُّوَيس وشارف الوهدُ أبا قُبيسِ',
+    'وطاول البقلُ فروعَ الميْس وهبت العنز لقرع التيسِ',
+    'وادَّعت الروم أبًا في قيس واختلط الناس اختلاط الحيسِ',
+    'إذ قرا القاضي حليف الكيس معاني الشعر على العبيسي',
+    '',  // Footer - don't align
+];
+
+const segmentLines = [
+    'A',  // Header marker
+    'قد قُدِّم العَجْبُ على الرُّوَيس وشـارف الوهـدُ أبــا قُبيس',
+    'وطاول البقلُ فروعَ الميْس',
+    'وهبت العنـز لـقرع التـيس',
+    'واختلط الناس اختلاط الحيس',
+    'وادَّعت الروم أبًا في قيس',
+    'معـاني الشعر على العـبـيــسـي',
+    'إذ قرا القاضي حليف الكيس',
+    'B',  // Footer marker
+];
+
+const aligned = alignTextSegments(targetLines, segmentLines);
+console.log(aligned);
+```
+
+**Output:**
+```javascript
+[
+    'A',
+    'قد قُدِّم العَجْبُ على الرُّوَيس وشـارف الوهـدُ أبــا قُبيس',
+    'وطاول البقلُ فروعَ الميْس وهبت العنـز لـقرع التـيس',
+    'وادَّعت الروم أبًا في قيس واختلط الناس اختلاط الحيس',
+    'إذ قرا القاضي حليف الكيس معـاني الشعر على العـبـيــسـي',
+    'B'
+]
+```
+
+<Note>
+The algorithm automatically detected that segments 3+4, 5+6, and 7+8 should be merged to match the target poetry structure.
+</Note>
+
+### Handling Reversed Segments
+
+Sometimes OCR produces segments in the wrong order:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = ['hello world goodbye'];
+const segmentLines = ['goodbye', 'hello world'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Result: ['hello world goodbye']
+```
+
+The algorithm tries both orderings and selects the one with higher similarity:
+
+```typescript
+// Tests both:
+mergedForward = 'goodbye hello world'  // Similarity: 0.6
+mergedReversed = 'hello world goodbye'  // Similarity: 1.0
+
+// Selects: mergedReversed ✓
+```
+
+<Tip>
+The bidirectional merging is particularly useful for RTL (right-to-left) Arabic text where column ordering may be ambiguous.
+</Tip>
+
+## Target Line Modes
+
+### Alignment Mode (Non-Empty Target)
+
+When a target line is non-empty, the algorithm finds the best match:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = ['complete sentence here'];
+const segmentLines = ['complete', 'sentence here'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Result: ['complete sentence here']
+```
+
+### Pass-Through Mode (Empty Target)
+
+When a target line is empty (or falsy), segments pass through directly:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = ['', 'aligned content', ''];
+const segmentLines = ['header', 'aligned', 'content', 'footer'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Result: ['header', 'aligned content', 'footer']
+```
+
+<Note>
+Empty strings, `null`, `undefined`, and other falsy values all trigger pass-through mode.
+</Note>
+
+## Similarity Scoring
+
+### How Similarity is Calculated
+
+The algorithm uses normalized text comparison:
+
+```typescript
+// Step 1: Normalize both texts using sanitizeArabic
+target = sanitizeArabic('السَّلامُ عَلَيْكُمْ')  // 'السلام عليكم'
+segment = sanitizeArabic('السلام عليكم')        // 'السلام عليكم'
+
+// Step 2: Calculate Levenshtein-based similarity
+similarity = calculateSimilarity(target, segment)  // 1.0 (perfect match)
+```
+
+### Normalization Process
+
+By default, normalization:
+- Removes diacritics (tashkīl)
+- Removes tatweel (ـ)
+- Normalizes Alif variants
+- Collapses whitespace
+- Trims spaces
+
+```typescript
+import { sanitizeArabic } from 'baburchi';
+
+// These become identical after normalization
+const text1 = 'اَلسَّلامُ';
+const text2 = 'السلام';
+
+sanitizeArabic(text1, 'search');  // 'السلام'
+sanitizeArabic(text2, 'search');  // 'السلام'
+// Similarity: 1.0
+```
+
+<Tip>
+The normalization ensures that minor OCR variations (missing diacritics, extra tatweel) don't prevent successful alignment.
+</Tip>
+
+## Segment Consumption
+
+### Single Segment Match
+
+When one segment closely matches the target:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = ['complete line'];
+const segmentLines = ['complete line', 'next segment'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Uses 1 segment: 'complete line'
+// Remaining: 'next segment' (appended to result)
+```
+
+### Two Segment Merge
+
+When two segments need to be combined:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = ['first part second part'];
+const segmentLines = ['first part', 'second part', 'unrelated'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Uses 2 segments: 'first part' + 'second part'
+// Remaining: 'unrelated' (appended to result)
+```
+
+### Remaining Segments
+
+Unconsumed segments are appended at the end:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = ['line one'];
+const segmentLines = ['line one', 'extra', 'segments', 'here'];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Result: ['line one', 'extra', 'segments', 'here']
+```
+
+<Note>
+This ensures no OCR content is lost, even if it doesn't match any target lines.
+</Note>
+
+## Advanced Scenarios
+
+### Mixed Alignment
+
+Combining aligned and pass-through lines:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = [
+    '',              // Header: pass through
+    'split line',    // Content: align
+    '',              // Separator: pass through  
+    'another split', // Content: align
+    ''               // Footer: pass through
+];
+
+const segmentLines = [
+    'HEADER',
+    'split',
+    'line',
+    'SEPARATOR',
+    'another',
+    'split',
+    'FOOTER'
+];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Result: [
+//   'HEADER',
+//   'split line',
+//   'SEPARATOR',
+//   'another split',
+//   'FOOTER'
+// ]
+```
+
+### Multi-Column Text
+
+Handling text that was split across columns:
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+// Target: Full-width content
+const targetLines = [
+    'This text should span the full width of the page'
+];
+
+// OCR: Detected as two columns
+const segmentLines = [
+    'This text should span',
+    'the full width of the page'
+];
+
+const result = alignTextSegments(targetLines, segmentLines);
+// Result: ['This text should span the full width of the page']
+```
+
+### Complex Poetry Structure
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const targetLines = [
+    '',  // Title
+    'line one with complete thought',
+    'line two also complete',
+    '',  // Spacing
+    'line three complete',
+    ''   // Attribution
+];
+
+const segmentLines = [
+    'قصيدة',  // Title
+    'line one',
+    'with complete thought',
+    'line two also complete',
+    'spacing',
+    'line three complete',
+    'المؤلف'  // Attribution
+];
+
+const aligned = alignTextSegments(targetLines, segmentLines);
+```
+
+## Use Cases
+
+### OCR Layout Correction
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const correctOCRLayout = (idealStructure: string[], ocrOutput: string[]) => {
+    return alignTextSegments(idealStructure, ocrOutput);
+};
+
+// Apply to document
+const correctedPages = pages.map((page, i) => {
+    return correctOCRLayout(referenceStructure[i], page);
+});
+```
+
+### Poetry Database Import
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+interface PoetryVerse {
+    structure: string[];  // Expected verse structure
+    ocr: string[];        // OCR-detected segments
+}
+
+const importPoetry = (verses: PoetryVerse[]) => {
+    return verses.map(verse => {
+        const aligned = alignTextSegments(verse.structure, verse.ocr);
+        return {
+            lines: aligned,
+            verified: aligned.length === verse.structure.length
+        };
+    });
+};
+```
+
+### Manuscript Reconstruction
+
+```typescript
+import { alignTextSegments } from 'baburchi';
+
+const reconstructManuscript = (
+    knownStructure: string[],
+    fragmentedOCR: string[]
+) => {
+    const reconstructed = alignTextSegments(knownStructure, fragmentedOCR);
+    
+    return {
+        text: reconstructed,
+        confidence: calculateConfidence(knownStructure, reconstructed)
+    };
+};
+
+const calculateConfidence = (target: string[], result: string[]) => {
+    if (target.length !== result.length) return 0;
+    
+    let matchCount = 0;
+    for (let i = 0; i < target.length; i++) {
+        if (target[i] && areSimilarAfterNormalization(target[i], result[i])) {
+            matchCount++;
+        }
+    }
+    
+    return matchCount / target.filter(Boolean).length;
+};
+```
+
+## Performance Characteristics
+
+### Time Complexity
+
+- **Best case:** O(n) when all segments match one-to-one
+- **Average case:** O(n·m) where n = target lines, m = average segments per target
+- **Worst case:** O(n²) for many targets with complex merging
+
+### Space Complexity
+
+- **Memory:** O(n) for the result array
+- **Allocations:** Minimal temporary strings during normalization
+
+<Tip>
+For large documents, consider processing in chunks (e.g., by paragraph or section) to maintain performance.
+</Tip>
+
+## Troubleshooting
+
+### Segments Not Merging
+
+**Problem:** Segments that should merge remain separate.
+
+**Solution:** Check target line content - ensure it matches the expected merged result:
+
+```typescript
+// Won't merge - target doesn't match
+targetLines = ['wrong content']
+segmentLines = ['first', 'second']
+
+// Will merge - target matches
+targetLines = ['first second']
+segmentLines = ['first', 'second']
+```
+
+### Wrong Segment Order
+
+**Problem:** Merged segments appear in wrong order.
+
+**Solution:** The algorithm chooses the order with better similarity. Verify your target text:
+
+```typescript
+// If you want: 'A B'
+targetLines = ['A B']  // ✓ Correct
+
+// Not:
+targetLines = ['B A']  // ✗ Will produce wrong order
+```
+
+### Extra Segments in Output
+
+**Problem:** More lines in output than expected.
+
+**Solution:** This is by design - remaining segments are appended. Filter them if needed:
+
+```typescript
+const result = alignTextSegments(targetLines, segmentLines);
+const trimmed = result.slice(0, targetLines.length);
+```
+
+### Missing Content
+
+**Problem:** Some segments are missing from the output.
+
+**Solution:** Ensure you have enough target lines:
+
+```typescript
+// If you have 5 segments but only 2 targets:
+targetLines = ['line1', 'line2']  // Only consumes 2-4 segments
+
+// Add empty targets for pass-through:
+targetLines = ['line1', 'line2', '', '', '']  // All segments preserved
+```
+
+## Integration with Other Features
+
+### Combined with Typo Correction
+
+```typescript
+import { alignTextSegments, fixTypo } from 'baburchi';
+
+const processDocument = (
+    structure: string[],
+    ocrSegments: string[],
+    reference: string[]
+) => {
+    // Step 1: Align fragments
+    const aligned = alignTextSegments(structure, ocrSegments);
+    
+    // Step 2: Correct typos
+    const corrected = aligned.map((line, i) => {
+        return reference[i]
+            ? fixTypo(line, reference[i], { typoSymbols: ['ﷺ', '﷽'] })
+            : line;
+    });
+    
+    return corrected;
+};
+```
+
+### With Sanitization
+
+```typescript
+import { alignTextSegments, sanitizeArabic } from 'baburchi';
+
+const alignAndClean = (
+    structure: string[],
+    segments: string[]
+) => {
+    const aligned = alignTextSegments(structure, segments);
+    return aligned.map(line => sanitizeArabic(line, 'light'));
+};
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Arabic Text Processing" icon="language" href="/guides/arabic-text-processing">
+    Learn about text normalization and sanitization
+  </Card>
+  <Card title="Fuzzy Matching" icon="magnifying-glass" href="/api/find-matches">
+    Find text across multiple pages with tolerant matching
+  </Card>
+</CardGroup>

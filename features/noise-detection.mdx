@@ -1,0 +1,556 @@
+---
+title: Noise Detection
+description: Arabic-aware OCR noise detection for filtering artifacts and meaningless content
+---
+
+## Overview
+
+Baburchi provides comprehensive noise detection capabilities specifically designed for Arabic OCR post-processing. These functions help identify and filter out OCR artifacts, formatting elements, and meaningless content commonly found in digitized Arabic documents.
+
+## Core Function
+
+### isArabicTextNoise
+
+The main noise detection function that performs comprehensive analysis.
+
+```typescript
+import { isArabicTextNoise } from 'baburchi';
+
+// Detect formatting artifacts
+console.log(isArabicTextNoise('---')); // true
+console.log(isArabicTextNoise('...')); // true
+console.log(isArabicTextNoise('!!!')); // true
+
+// Detect OCR errors
+console.log(isArabicTextNoise('ABC')); // true
+console.log(isArabicTextNoise('- 77')); // true
+
+// Valid Arabic content
+console.log(isArabicTextNoise('السلام عليكم')); // false
+console.log(isArabicTextNoise('محمد ﷺ')); // false
+console.log(isArabicTextNoise('2023')); // false
+```
+
+## Detection Categories
+
+The noise detector identifies several categories of unwanted content:
+
+<Tabs>
+  <Tab title="Formatting Artifacts">
+    Common patterns from document formatting:
+
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+
+    // Repeated characters
+    isArabicTextNoise('---');      // true - dash separator
+    isArabicTextNoise('...');      // true - ellipsis pattern
+    isArabicTextNoise('===');      // true - equals separator
+    isArabicTextNoise('___');      // true - underscore pattern
+
+    // Special symbols
+    isArabicTextNoise('—');        // true - em-dash
+    isArabicTextNoise('━━━');      // true - box drawing
+    isArabicTextNoise('≺≻');       // true - angle brackets
+    ```
+  </Tab>
+
+  <Tab title="OCR Errors">
+    Patterns indicating OCR recognition errors:
+
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+
+    // Uppercase-only patterns
+    isArabicTextNoise('ABC');      // true
+    isArabicTextNoise('Ap Ap Ap'); // true
+    isArabicTextNoise('A');        // true - single letter
+
+    // Digit-dash combinations
+    isArabicTextNoise('- 77');     // true
+    isArabicTextNoise('- 4');      // true
+
+    // Devanagari misrecognition
+    isArabicTextNoise('्र');       // true
+    ```
+  </Tab>
+
+  <Tab title="Spacing Issues">
+    Problematic spacing patterns:
+
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+
+    // Excessive spacing
+    isArabicTextNoise(' a ');      // true - single char
+    isArabicTextNoise('  x  y  '); // true - sparse content
+
+    // Too many spaces
+    isArabicTextNoise('a  b  c');  // true - short with spaces
+    ```
+  </Tab>
+
+  <Tab title="Insufficient Content">
+    Text that's too short or lacks meaningful content:
+
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+
+    // Too short
+    isArabicTextNoise('x');        // true - single character
+    isArabicTextNoise('ab');       // true - very short
+
+    // Mostly symbols
+    isArabicTextNoise('!!!');      // true
+    isArabicTextNoise('a!!!');     // true - high symbol ratio
+
+    // Valid exceptions
+    isArabicTextNoise('2023');     // false - substantial number
+    isArabicTextNoise('السلام');  // false - Arabic content
+    ```
+  </Tab>
+</Tabs>
+
+## Utility Functions
+
+Lower-level functions for detailed analysis:
+
+### analyzeCharacterStats
+
+Analyzes character composition and frequency:
+
+```typescript
+import { analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats('مرحبا 123!');
+console.log(stats);
+// {
+//   arabicCount: 5,
+//   digitCount: 3,
+//   latinCount: 0,
+//   spaceCount: 1,
+//   punctuationCount: 1,
+//   symbolCount: 0,
+//   charFreq: Map { 'م' => 1, 'ر' => 1, 'ح' => 1, ... }
+// }
+```
+
+<ParamField path="text" type="string" required>
+  The text string to analyze
+</ParamField>
+
+**Returns**: Object with character counts by category and frequency map
+
+### hasExcessiveRepetition
+
+Detects excessive character repetition:
+
+```typescript
+import { hasExcessiveRepetition, analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats('!!!!!');
+console.log(hasExcessiveRepetition(stats, 5)); // true
+
+const normalStats = analyzeCharacterStats('hello world');
+console.log(hasExcessiveRepetition(normalStats, 11)); // false
+```
+
+### isBasicNoisePattern
+
+Identifies common noise patterns:
+
+```typescript
+import { isBasicNoisePattern } from 'baburchi';
+
+console.log(isBasicNoisePattern('---'));        // true
+console.log(isBasicNoisePattern('...'));        // true
+console.log(isBasicNoisePattern('ABC'));        // true
+console.log(isBasicNoisePattern('- 77'));       // true
+console.log(isBasicNoisePattern('hello world')); // false
+```
+
+### isSpacingNoise
+
+Detects problematic spacing:
+
+```typescript
+import { isSpacingNoise, analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats(' a ');
+const contentChars = stats.arabicCount + stats.latinCount + stats.digitCount;
+
+console.log(isSpacingNoise(stats, contentChars, 3)); // true
+```
+
+### isValidArabicContent
+
+Validates Arabic content sufficiency:
+
+```typescript
+import { isValidArabicContent, analyzeCharacterStats } from 'baburchi';
+
+const validStats = analyzeCharacterStats('السلام عليكم');
+console.log(isValidArabicContent(validStats, 12)); // true
+
+const shortStats = analyzeCharacterStats('ص');
+console.log(isValidArabicContent(shortStats, 1)); // false
+```
+
+### isNonArabicNoise
+
+Determines if non-Arabic content is noise:
+
+```typescript
+import { isNonArabicNoise, analyzeCharacterStats } from 'baburchi';
+
+const stats = analyzeCharacterStats('!!!');
+console.log(isNonArabicNoise(stats, 3, '!!!')); // true
+
+const validStats = analyzeCharacterStats('2023');
+console.log(isNonArabicNoise(validStats, 4, '2023')); // false
+```
+
+## Practical Use Cases
+
+<AccordionGroup>
+  <Accordion title="OCR Post-Processing Pipeline">
+    Filter noise from OCR output:
+
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+
+    const ocrLines = [
+      'السلام عليكم ورحمة الله',
+      '---',
+      'هذا النص صحيح',
+      'ABC',
+      '...',
+      'محمد ﷺ رسول الله'
+    ];
+
+    const cleanLines = ocrLines.filter(line => !isArabicTextNoise(line));
+    console.log(cleanLines);
+    // ['السلام عليكم ورحمة الله', 'هذا النص صحيح', 'محمد ﷺ رسول الله']
+    ```
+  </Accordion>
+
+  <Accordion title="Document Quality Assessment">
+    Assess document quality based on noise ratio:
+
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+
+    function assessDocumentQuality(text: string) {
+      const lines = text.split('\n');
+      const stats = {
+        totalLines: lines.length,
+        validLines: 0,
+        noiseLines: 0,
+        noisyContent: [] as string[]
+      };
+
+      for (const line of lines) {
+        if (isArabicTextNoise(line.trim())) {
+          stats.noiseLines++;
+          stats.noisyContent.push(line);
+        } else {
+          stats.validLines++;
+        }
+      }
+
+      return {
+        ...stats,
+        qualityRatio: stats.validLines / stats.totalLines,
+        needsCleaning: stats.qualityRatio < 0.8
+      };
+    }
+
+    const document = `السلام عليكم
+---
+هذا نص عربي صحيح
+ABC
+النهاية`;
+
+    const quality = assessDocumentQuality(document);
+    console.log(quality);
+    // {
+    //   totalLines: 5,
+    //   validLines: 3,
+    //   noiseLines: 2,
+    //   qualityRatio: 0.6,
+    //   needsCleaning: true
+    // }
+    ```
+  </Accordion>
+
+  <Accordion title="Batch Text Cleaning">
+    Clean multiple texts efficiently:
+
+    ```typescript
+    import { isArabicTextNoise } from 'baburchi';
+
+    function cleanTextBatch(texts: string[]): {
+      clean: string[];
+      noise: string[];
+    } {
+      const result = {
+        clean: [] as string[],
+        noise: [] as string[]
+      };
+
+      for (const text of texts) {
+        if (isArabicTextNoise(text)) {
+          result.noise.push(text);
+        } else {
+          result.clean.push(text);
+        }
+      }
+
+      return result;
+    }
+
+    const mixedTexts = [
+      'السلام عليكم',
+      '---',
+      'مرحبا',
+      '!!!',
+      '2023'
+    ];
+
+    const { clean, noise } = cleanTextBatch(mixedTexts);
+    console.log('Clean:', clean); // ['السلام عليكم', 'مرحبا', '2023']
+    console.log('Noise:', noise); // ['---', '!!!']
+    ```
+  </Accordion>
+
+  <Accordion title="Selective Content Extraction">
+    Extract only meaningful content from mixed input:
+
+    ```typescript
+    import { isArabicTextNoise, sanitizeArabic } from 'baburchi';
+
+    function extractMeaningfulContent(document: string): string[] {
+      return document
+        .split('\n')
+        .map(line => line.trim())
+        .filter(line => line.length > 0)
+        .filter(line => !isArabicTextNoise(line))
+        .map(line => sanitizeArabic(line, 'light'));
+    }
+
+    const messyDoc = `
+      السلام عليكم
+      ---
+      
+      هذا كتاب في العلم
+      ABC ABC
+      والحكمة
+      ...
+    `;
+
+    const meaningful = extractMeaningfulContent(messyDoc);
+    console.log(meaningful);
+    // ['السلام عليكم', 'هذا كتاب في العلم', 'والحكمة']
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Detection Rules
+
+<Steps>
+  <Step title="Early Returns">
+    - Empty or whitespace-only strings → noise
+    - Very short strings (< 2 chars) → noise
+  </Step>
+  
+  <Step title="Basic Patterns">
+    Check against known noise patterns:
+    - Repeated separators (---, ===, ___)
+    - Dot sequences (...)
+    - Uppercase-only text (ABC, A)
+    - Digit-dash combinations (- 77)
+  </Step>
+  
+  <Step title="Character Analysis">
+    Analyze character composition:
+    - Count Arabic, Latin, digits, spaces, punctuation, symbols
+    - Build character frequency map
+  </Step>
+  
+  <Step title="Repetition Check">
+    Detect excessive repetition of specific characters:
+    - Exclamation marks, dots, dashes, equals, underscores
+    - Threshold: > 40% repetition ratio
+  </Step>
+  
+  <Step title="Content Validation">
+    For Arabic text:
+    - Require ≥ 3 Arabic characters, OR
+    - ≥ 1 Arabic + digits (dates/references), OR
+    - ≥ 2 Arabic + ≤ 2 punctuation
+    
+    For non-Arabic:
+    - Check spacing patterns
+    - Validate symbol-to-content ratio
+    - Allow substantial numbers (3-4 digits)
+  </Step>
+</Steps>
+
+## Configuration Notes
+
+<Note>
+  The noise detector is opinionated and tuned for Arabic OCR output. It may be overly aggressive for some use cases and too lenient for others.
+</Note>
+
+<Warning>
+  Substantial numbers (like years: 2023, 1445) are considered valid content and not flagged as noise.
+</Warning>
+
+## Character Categories
+
+The analyzer categorizes characters into:
+
+<CardGroup cols={3}>
+  <Card title="Arabic" icon="language">
+    Arabic script characters (U+0621-U+064A, etc.)
+  </Card>
+  <Card title="Latin" icon="a">
+    Latin alphabet a-z, A-Z
+  </Card>
+  <Card title="Digits" icon="0">
+    Numeric digits 0-9
+  </Card>
+  <Card title="Spaces" icon="space-awesome">
+    Whitespace characters
+  </Card>
+  <Card title="Punctuation" icon="period">
+    . , ; : ( ) [ ] { } " ' `
+  </Card>
+  <Card title="Symbols" icon="hashtag">
+    Everything else (non-alphanumeric)
+  </Card>
+</CardGroup>
+
+## Validation Thresholds
+
+<Tabs>
+  <Tab title="Arabic Content">
+    **Considered valid if**:
+    - Arabic character count ≥ 3, OR
+    - Arabic count ≥ 1 AND digit count > 0 AND length ≤ 20, OR
+    - Arabic count ≥ 2 AND punctuation ≤ 2 AND length ≤ 10, OR
+    - Arabic count ≥ 1 AND length ≤ 5 AND punctuation ≤ 1
+
+    Examples:
+    - `السلام` (3+ Arabic) ✓
+    - `ص ٥` (1 Arabic + digits) ✓
+    - `له.` (2 Arabic + punctuation) ✓
+    - `و` (1 Arabic, short) ✓
+  </Tab>
+
+  <Tab title="Non-Arabic Content">
+    **Considered noise if**:
+    - No content characters (all symbols/spaces)
+    - Spacing ratio > 60%
+    - Single content char with surrounding spaces
+    - Symbol-to-content ratio > 2:1
+    - Length ≤ 10 (except 3-4 digit numbers)
+
+    **Exceptions**:
+    - 3-4 digit numbers (years): `2023` ✓
+    - Arabic-Indic numerals: `٦٠١٠` ✓
+  </Tab>
+
+  <Tab title="Repetition">
+    **Excessive if**:
+    - Any single character from `{!, ., -, =, _}`
+    - Appears ≥ 5 times
+    - Repetition ratio > 40%
+
+    Examples:
+    - `!!!!!` (5 !, ratio 100%) ✗
+    - `hello...` (3 dots, ratio 33%) ✓
+    - `---text` (3 dashes, ratio 42%) ✗
+  </Tab>
+</Tabs>
+
+## Integration Example
+
+Complete OCR cleaning pipeline:
+
+```typescript
+import { 
+  isArabicTextNoise, 
+  sanitizeArabic,
+  analyzeCharacterStats 
+} from 'baburchi';
+
+interface CleaningReport {
+  original: string;
+  cleaned: string;
+  removedLines: string[];
+  stats: {
+    totalLines: number;
+    keptLines: number;
+    removedLines: number;
+    arabicChars: number;
+  };
+}
+
+function cleanOCRDocument(rawText: string): CleaningReport {
+  const lines = rawText.split('\n');
+  const cleaned: string[] = [];
+  const removed: string[] = [];
+  let totalArabicChars = 0;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    
+    if (trimmed.length === 0) {
+      continue; // Skip empty lines
+    }
+    
+    if (isArabicTextNoise(trimmed)) {
+      removed.push(trimmed);
+      continue;
+    }
+    
+    // Normalize and keep
+    const normalized = sanitizeArabic(trimmed, 'light');
+    cleaned.push(normalized);
+    
+    // Track statistics
+    const stats = analyzeCharacterStats(normalized);
+    totalArabicChars += stats.arabicCount;
+  }
+
+  return {
+    original: rawText,
+    cleaned: cleaned.join('\n'),
+    removedLines: removed,
+    stats: {
+      totalLines: lines.length,
+      keptLines: cleaned.length,
+      removedLines: removed.length,
+      arabicChars: totalArabicChars
+    }
+  };
+}
+
+// Usage
+const rawOCR = `السلام عليكم
+---
+هذا كتاب في العلم والحكمة
+ABC
+...
+محمد ﷺ رسول الله`;
+
+const report = cleanOCRDocument(rawOCR);
+console.log(report.cleaned);
+// السلام عليكم
+// هذا كتاب في العلم والحكمة
+// محمد ﷺ رسول الله
+
+console.log(report.stats);
+// { totalLines: 6, keptLines: 3, removedLines: 3, arabicChars: 45 }
+```

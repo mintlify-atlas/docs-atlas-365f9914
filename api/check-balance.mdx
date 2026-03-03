@@ -1,0 +1,182 @@
+---
+title: "checkBalance"
+description: "Functions for checking if quotes and brackets are properly balanced in strings"
+---
+
+## checkBalance
+
+Checks if both quotes and brackets are balanced in a string and returns detailed error information.
+
+This function combines the results of both quote and bracket balance checking, providing a comprehensive analysis of all balance issues in the text. The errors are sorted by their position in the string for easier debugging.
+
+```typescript
+const checkBalance = (str: string): BalanceResult
+```
+
+<ParamField path="str" type="string" required>
+  The string to check for overall balance
+</ParamField>
+
+<ResponseField name="BalanceResult" type="object">
+  An object containing combined balance status and all errors found, sorted by position
+  
+  <ResponseField name="errors" type="BalanceError[]">
+    Array of errors found during balance checking
+  </ResponseField>
+  
+  <ResponseField name="isBalanced" type="boolean">
+    Whether the text is properly balanced
+  </ResponseField>
+</ResponseField>
+
+### Example
+
+```typescript
+checkBalance('Hello "world" and (test)')   // { errors: [], isBalanced: true }
+checkBalance('Hello "world and (test')     // { errors: [...], isBalanced: false }
+```
+
+---
+
+## areQuotesBalanced
+
+Checks if all double quotes in a string are balanced.
+
+This is a convenience function that returns only the boolean result without detailed error information.
+
+```typescript
+const areQuotesBalanced = (str: string): boolean
+```
+
+<ParamField path="str" type="string" required>
+  The string to check for quote balance
+</ParamField>
+
+<ResponseField name="boolean" type="boolean">
+  True if quotes are balanced, false otherwise
+</ResponseField>
+
+### Example
+
+```typescript
+areQuotesBalanced('Hello "world"')  // true
+areQuotesBalanced('Hello "world')   // false
+```
+
+---
+
+## areBracketsBalanced
+
+Checks if all brackets in a string are properly balanced.
+
+This is a convenience function that returns only the boolean result without detailed error information.
+
+Supports the following bracket pairs: `()`, `[]`, `{}`, `«»`
+
+```typescript
+const areBracketsBalanced = (str: string): boolean
+```
+
+<ParamField path="str" type="string" required>
+  The string to check for bracket balance
+</ParamField>
+
+<ResponseField name="boolean" type="boolean">
+  True if brackets are balanced, false otherwise
+</ResponseField>
+
+### Example
+
+```typescript
+areBracketsBalanced('(hello [world])')  // true
+areBracketsBalanced('(hello [world')    // false
+```
+
+### Balance Rules
+
+A string has balanced brackets when:
+- Every opening bracket has a corresponding closing bracket
+- Brackets are properly nested (no crossing pairs)
+- Each closing bracket matches the most recent unmatched opening bracket
+
+---
+
+## isBalanced
+
+Checks if both quotes and brackets are balanced in a string.
+
+This is a convenience function that returns only the boolean result without detailed error information.
+
+```typescript
+const isBalanced = (str: string): boolean
+```
+
+<ParamField path="str" type="string" required>
+  The string to check for overall balance
+</ParamField>
+
+<ResponseField name="boolean" type="boolean">
+  True if both quotes and brackets are balanced, false otherwise
+</ResponseField>
+
+### Example
+
+```typescript
+isBalanced('Hello "world" and (test)')  // true
+isBalanced('Hello "world and (test')    // false
+```
+
+---
+
+## Types
+
+### BalanceError
+
+Represents an error found when checking balance of quotes or brackets in text.
+
+```typescript
+type BalanceError = {
+    char: string;
+    index: number;
+    reason: 'mismatched' | 'unclosed' | 'unmatched';
+    type: 'bracket' | 'quote';
+};
+```
+
+<ResponseField name="char" type="string">
+  The character that caused the error
+</ResponseField>
+
+<ResponseField name="index" type="number">
+  The position of the character in the string
+</ResponseField>
+
+<ResponseField name="reason" type="'mismatched' | 'unclosed' | 'unmatched'">
+  The reason for the error:
+  - `mismatched`: Opening and closing brackets don't match (e.g., `(]`)
+  - `unclosed`: Opening bracket/quote has no corresponding closing character
+  - `unmatched`: Closing bracket/quote has no corresponding opening character
+</ResponseField>
+
+<ResponseField name="type" type="'bracket' | 'quote'">
+  The type of character that caused the error
+</ResponseField>
+
+### BalanceResult
+
+Result of a balance check operation.
+
+```typescript
+type BalanceResult = {
+    errors: BalanceError[];
+    isBalanced: boolean;
+};
+```
+
+<ResponseField name="errors" type="BalanceError[]">
+  Array of errors found during balance checking
+</ResponseField>
+
+<ResponseField name="isBalanced" type="boolean">
+  Whether the text is properly balanced
+</ResponseField>
